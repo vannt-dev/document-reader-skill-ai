@@ -77,6 +77,22 @@ và lưu báo cáo thay đổi; output của nó liệt kê các tài liệu đ�
 được thêm, sửa, xóa (kèm diff ngắn hoặc giá trị ô trước/sau) để agent chỉ áp dụng
 phần đã đổi. Cache cũ chưa có báo cáo trả về `no_previous_version`.
 
+`query_cache.py --requirement REQ-12` cho biết requirement `REQ-12` được định nghĩa ở đâu
+(tài liệu, block, sheet/dòng/ô, trang, heading, kèm nội dung của nó) và mọi chỗ nhắc tới nó
+(câu văn, requirement khác, test case trong sheet khác), mỗi chỗ kèm `in_requirement` khi chỗ
+đó nằm trong một requirement khác. Mã khớp nguyên mã: `FR-3` không khớp trong `FR-3.1`.
+`query_cache.py --check-requirements` liệt kê các mã được nhắc tới nhưng không tài liệu nào
+định nghĩa (`undefined`); thêm `--uncited` để liệt kê cả mã được định nghĩa mà không chỗ nào
+nhắc tới. Chữ trông như mã nhưng thuộc loại không tài liệu nào định nghĩa (`UTF-8`,
+`ISO-8601`) được để riêng trong `other_ids`. Mã có dạng khác: `--id-pattern`, hoặc build
+cache với `build_cache.py --id-pattern` thì các lệnh này tự dùng lại mẫu đó. Chưa có cache
+thì lệnh đọc thẳng các tài liệu trong `manifest.json` (chậm hơn).
+
+```bash
+python scripts/query_cache.py --requirement REQ-12
+python scripts/query_cache.py --check-requirements --uncited
+```
+
 `query_cache.py` chịu lỗi cục bộ: nếu một file cache hỏng hoặc `index.json` không
 đọc được, nó báo cảnh báo và bỏ qua phần đó thay vì làm hỏng cả truy vấn.
 

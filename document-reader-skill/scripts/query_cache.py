@@ -259,11 +259,53 @@ def main() -> int:
         "--changes", action="store_true",
         help="Report the blocks added, changed and removed since the version cached before",
     )
+    parser.add_argument(
+        "--requirement", metavar="ID",
+        help="Where this requirement ID (REQ-12, FR-3.1) is defined, with its text, and every place citing it",
+    )
+    parser.add_argument(
+        "--check-requirements", action="store_true",
+        help="List the requirement IDs cited somewhere but defined in no document",
+    )
+    parser.add_argument(
+        "--uncited", action="store_true",
+        help="With --check-requirements, also list the IDs defined but cited nowhere",
+    )
+    parser.add_argument(
+        "--id-pattern",
+        help="Regular expression for requirement IDs (default: the one given to build_cache.py, else REQ-12 style)",
+    )
     add_output_argument(parser)
     args = parser.parse_args()
     try:
         if args.max_results < 1:
             raise ValueError("max-results must be positive")
+        tracing = args.requirement or args.check_requirements
+        if args.uncited and not args.check_requirements:
+            raise ValueError("--uncited goes with --check-requirements")
+        if args.id_pattern and not tracing:
+            raise ValueError("--id-pattern goes with --requirement or --check-requirements")
+        if tracing:
+            import re
+
+            import requirement_trace
+
+            if args.requirement and args.check_requirements:
+                raise ValueError("use either --requirement or --check-requirements")
+            if args.keyword or args.block_id or args.label or args.match or args.order or args.explain or args.changes:
+                raise ValueError("--requirement and --check-requirements take only --doc, --id-pattern and --max-results")
+            if args.id_pattern:
+                re.compile(args.id_pattern)
+            if args.requirement:
+                result = requirement_trace.lookup(
+                    args.cache_dir, args.requirement, args.id_pattern, args.doc, args.max_results,
+                )
+            else:
+                result = requirement_trace.check(
+                    args.cache_dir, args.id_pattern, args.doc, args.uncited, args.max_results,
+                )
+            emit(result, args.output)
+            return 0
         if args.changes:
             if args.keyword or args.block_id or args.label or args.match or args.order or args.explain:
                 raise ValueError("--changes takes only --doc and --max-results")
