@@ -64,11 +64,12 @@ def main() -> int:
                 if truncated:
                     break
             kind = "pdf"
-        elif path.suffix.lower() in {".docx", ".html", ".htm"}:
+        elif DOCUMENT_TYPES[path.suffix.lower()] in {"docx", "html"}:
             from doc_text import docx_items, docx_render
             from html_text import html_items
 
-            items = docx_items(path) if path.suffix.lower() == ".docx" else html_items(path)
+            kind = DOCUMENT_TYPES[path.suffix.lower()]
+            items = docx_items(path) if kind == "docx" else html_items(path)
             hits = [item["index"] for item in items if find(item["text"])]
             truncated = len(hits) > args.max_results
             for index in hits[:args.max_results]:
@@ -77,8 +78,7 @@ def main() -> int:
                     "paragraph": index, "context_start": start, "context_end": end,
                     "text": docx_render(items[start - 1:end]),
                 })
-            kind = "docx" if path.suffix.lower() == ".docx" else "html"
-        elif path.suffix.lower() == ".pptx":
+        elif DOCUMENT_TYPES[path.suffix.lower()] == "pptx":
             from doc_text import pptx_render, pptx_slides
 
             for slide in pptx_slides(path):
@@ -114,27 +114,26 @@ def main() -> int:
                     break
             kind = "csv"
         else:
-            from openpyxl import load_workbook
+            from office_formats import open_workbook
 
-            workbook = load_workbook(path, read_only=True, data_only=False, keep_links=False)
-            names = args.sheet or workbook.sheetnames
-            unknown = sorted(set(names) - set(workbook.sheetnames))
-            if unknown:
-                raise ValueError(f"Unknown sheets: {unknown}")
-            for name in names:
-                for row in workbook[name].iter_rows():
-                    for cell in row:
-                        value = json_value(cell.value)
-                        if value is not None and find(str(value)):
-                            matches.append({"sheet": name, "cell": cell.coordinate, "value": value})
-                            if len(matches) >= args.max_results:
-                                truncated = True
-                                break
+            with open_workbook(path) as (workbook, _):
+                names = args.sheet or workbook.sheetnames
+                unknown = sorted(set(names) - set(workbook.sheetnames))
+                if unknown:
+                    raise ValueError(f"Unknown sheets: {unknown}")
+                for name in names:
+                    for row in workbook[name].iter_rows():
+                        for cell in row:
+                            value = json_value(cell.value)
+                            if value is not None and find(str(value)):
+                                matches.append({"sheet": name, "cell": cell.coordinate, "value": value})
+                                if len(matches) >= args.max_results:
+                                    truncated = True
+                                    break
+                        if truncated:
+                            break
                     if truncated:
                         break
-                if truncated:
-                    break
-            workbook.close()
             kind = "excel"
         emit({"document": str(path), "type": kind, "query": args.query, "matches": matches, "truncated": truncated}, args.output)
         return 0

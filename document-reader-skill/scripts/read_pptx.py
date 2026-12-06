@@ -7,7 +7,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from common import add_output_argument, emit, require_path
+from common import add_output_argument, emit, require_path, suffixes_of
 from doc_text import pptx_render, pptx_slides
 
 
@@ -75,7 +75,7 @@ def main() -> int:
     add_output_argument(parser)
     args = parser.parse_args()
     try:
-        path = require_path(args.document, {".pptx"})
+        path = require_path(args.document, suffixes_of("pptx"))
         if args.max_chars < 1:
             raise ValueError("max-chars must be positive")
         if args.outline_only:

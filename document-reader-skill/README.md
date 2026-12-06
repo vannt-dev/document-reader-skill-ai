@@ -241,6 +241,7 @@ mặc định, ví dụ `vie+eng`).
 - `pdfplumber` (tùy chọn) để trích bảng trong PDF bằng `read_pdf.py --tables`
 - `olefile` (tùy chọn, giấy phép BSD) để đọc e-mail Outlook `.msg`; thiếu gói này thì
   `.msg` báo lỗi kèm lệnh cài, các định dạng khác vẫn đọc bình thường
+- LibreOffice (tùy chọn) để đọc `.doc`, `.xls`, `.ppt` đời cũ; `.odt`, `.ods`, `.odp` không cần
 - Tesseract (tùy chọn) để đọc trang PDF scan và ảnh bằng OCR: `read_pdf.py --ocr`,
   `build_cache.py --ocr`, `read_image.py`. Cài bằng `setup-ocr.ps1` (Windows) hoặc
   `setup-ocr.sh` (Linux/macOS) ở thư mục gốc của repo; xem mục "OCR" bên dưới.
@@ -273,7 +274,17 @@ kèm là tài liệu skill hỗ trợ (tối đa 20 file, mỗi file tối đa 2
 được đọc một cấp); `build_cache.py --email-attachments` đưa chúng vào cache thành block
 `attachment-N/...` có `ref.attachment`. `.msg` chỉ có nội dung RTF thì báo rõ là không đọc được.
 
-Markdown, `.docx`, `.pptx`, `.csv`/`.tsv`, `.html`/`.htm`, `.txt` và `.eml` chỉ dùng thư viện chuẩn. `.xls` cũ cần được chuyển sang `.xlsx`, `.doc` cũ sang `.docx`, `.ppt` cũ sang `.pptx`.
+Markdown, `.docx`, `.pptx`, `.csv`/`.tsv`, `.html`/`.htm`, `.txt`, `.eml` và OpenDocument
+(`.odt`, `.ods`, `.odp`) chỉ dùng thư viện chuẩn. `.odt` được đọc như Word (heading, đoạn, danh
+sách, bảng; bỏ comment, phần đã xóa và footnote), `.ods` như Excel (giá trị lưu trong file, công
+thức cho kết quả lần tính cuối; không đọc biểu đồ), `.odp` như PowerPoint (tiêu đề, chữ, bảng và
+ghi chú diễn giả).
+
+`.doc`, `.xls`, `.ppt` đời cũ cần LibreOffice: skill tìm `soffice` (hoặc `libreoffice`) trên PATH
+hay ở chỗ cài mặc định, chạy ẩn để chuyển file sang `.docx`, `.xlsx`, `.pptx` trong một thư mục
+tạm, đọc rồi xóa thư mục đó. Mỗi lần đọc là một lần chuyển (vài giây). Không có LibreOffice thì
+lệnh báo lỗi kèm cách xử lý: cài LibreOffice, hoặc mở file bằng Office/LibreOffice và lưu thành
+`.docx`, `.xlsx`, `.pptx`.
 PDF scan không có lớp chữ không đọc được (skill không làm OCR).
 
 ## Tự động cài Python environment

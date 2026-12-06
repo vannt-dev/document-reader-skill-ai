@@ -456,7 +456,19 @@ def docx_items(path: Path) -> list[dict]:
     table rows; a SmartArt diagram as a `SmartArt:` paragraph and one a node.
     An item holding comments carries `comments`; one holding tracked changes carries `revisions`
     and `marked`, its text with the changes written in. Other items carry neither.
+
+    An .odt file is read directly, a .doc file through a copy LibreOffice converts to .docx.
     """
+    suffix = Path(path).suffix.lower()
+    if suffix == ".odt":
+        from office_formats import odt_items
+
+        return odt_items(path)
+    if suffix == ".doc":
+        from office_formats import converted
+
+        with converted(path) as copy:
+            return docx_items(copy)
     try:
         archive = zipfile.ZipFile(path)
     except zipfile.BadZipFile as exc:
@@ -519,6 +531,8 @@ NO_COMMENT_STATE = (
 
 def docx_has_comment_state(path: Path) -> bool:
     """Whether the file records resolved comments and replies (word/commentsExtended.xml)."""
+    if Path(path).suffix.lower() != ".docx":
+        return False  # .odt comments are not read; a .doc copy was not made to keep them
     with zipfile.ZipFile(path) as archive:
         return _read_part(archive, "word/commentsExtended.xml") is not None
 
@@ -695,7 +709,19 @@ def pptx_slides(path: Path) -> list[dict]:
     other text with table rows as `cell | cell`, and its speaker `notes`. A chart
     is a `Chart: title (type)` line and its data as rows (categories, then a
     column a series); a SmartArt diagram a `SmartArt:` line and one a node.
+
+    An .odp file is read directly, a .ppt file through a copy LibreOffice converts to .pptx.
     """
+    suffix = Path(path).suffix.lower()
+    if suffix == ".odp":
+        from office_formats import odp_slides
+
+        return odp_slides(path)
+    if suffix == ".ppt":
+        from office_formats import converted
+
+        with converted(path) as copy:
+            return pptx_slides(copy)
     try:
         archive = zipfile.ZipFile(path)
     except zipfile.BadZipFile as exc:

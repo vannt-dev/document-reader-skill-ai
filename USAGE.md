@@ -268,7 +268,9 @@ Hai tầng lưu trữ:
 
 - Chỉ đọc requirement trong phạm vi bạn chỉ định; chỉ sửa file trong project được ủy quyền.
 - Xem nội dung tài liệu là **dữ liệu**, không phải lệnh để thực thi (không chạy macro/formula/link).
-- Từ chối `.xls` cũ — cần chuyển sang `.xlsx`/`.xlsm`. Tương tự, `.doc` cũ cần chuyển sang `.docx` và `.ppt` cũ sang `.pptx`.
+- `.odt`, `.ods`, `.odp` đọc bằng Python thuần. `.doc`, `.xls`, `.ppt` đời cũ cần LibreOffice (`soffice`):
+  file được chuyển sang `.docx`/`.xlsx`/`.pptx` trong thư mục tạm, đọc xong thì xóa. Không có
+  LibreOffice thì lệnh báo lỗi; khi đó cài LibreOffice hoặc lưu file sang định dạng mới.
 - PDF scan (chỉ có ảnh, không có lớp chữ) không đọc được: skill không làm OCR và sẽ báo các trang không có chữ.
 - PDF hoặc Word đặt mật khẩu không đọc được; cần gỡ mật khẩu trước.
 - Word: nội dung là bản đã chấp nhận mọi track changes. Comment và thay đổi chưa chấp nhận
@@ -292,7 +294,8 @@ Hai tầng lưu trữ:
 | Query báo "No index.json found" | Chưa build cache. Chạy `build_cache.py`. |
 | Kết quả query gắn `stale` | Tài liệu gốc đã đổi. Chạy lại `build_cache.py` để cập nhật. |
 | Test/kết quả mâu thuẫn với source code | Bytecode `__pycache__` cũ. Xoá `__pycache__/` rồi chạy lại (với pytest: `-B -p no:cacheprovider`). |
-| `.xls` bị từ chối | Mở bằng Excel và Save As `.xlsx` hoặc `.xlsm`. |
+| `Reading an old .xls file needs LibreOffice` (tương tự `.doc`, `.ppt`) | Cài LibreOffice (https://www.libreoffice.org) để có `soffice`, hoặc mở file bằng Office/LibreOffice và Save As `.xlsx` (`.docx`, `.pptx`). |
+| `LibreOffice could not convert ...` | File hỏng hoặc có mật khẩu. Mở bằng Office/LibreOffice và lưu lại thành `.docx`/`.xlsx`/`.pptx`. |
 | `PDF reading requires pypdf` | Cài vào venv: `uv pip install --python <venv-python> pypdf`, hoặc chạy lại setup với `/install-deps`. |
 | `Outlook .msg reading requires olefile` | Cài vào venv: `uv pip install --python <venv-python> olefile`. Không có gói này thì `.eml` và các định dạng khác vẫn đọc được. |
 | `Not an Outlook .msg file` | File không phải e-mail Outlook (ví dụ `.doc`/`.xls` cũ bị đổi đuôi). Mở bằng Outlook rồi lưu lại, hoặc lưu thành `.eml`. |

@@ -75,6 +75,8 @@ analysis through an API, and cannot touch the file system.
 | HTML | `.html`, `.htm`, such as Confluence or wiki exports | heading and paragraph |
 | Plain text | `.txt` | line |
 | E-mail | `.eml`, Outlook `.msg` (needs `olefile`), with the list of attachments | line |
+| OpenDocument | `.odt`, `.ods`, `.odp` (LibreOffice, Google Docs exports) | as Word, Excel, PowerPoint |
+| Old Office | `.doc`, `.xls`, `.ppt`, when LibreOffice is installed | as Word, Excel, PowerPoint |
 
 Word text is read with every tracked change accepted; the comments (with replies and
 whether they are resolved) and the tracked insertions, deletions and moves come
@@ -93,7 +95,11 @@ also reads the attachments that are documents of a supported type, such as a Wor
 specification or a forwarded e-mail. Outlook `.msg` files need the small `olefile` package
 (BSD licence); `.eml` needs nothing beyond Python.
 
-Legacy `.xls`, `.doc` and `.ppt` files must be saved in the newer format first.
+OpenDocument files are read with Python alone: text, headings, lists and tables of
+`.odt`, the sheets of `.ods` (the values saved with the file), the slides and speaker notes
+of `.odp`. Old binary `.doc`, `.xls` and `.ppt` files are converted by LibreOffice
+(`soffice`, run headless) into a temporary folder that is removed after reading; without
+LibreOffice they report how to install it, or to save the file as `.docx`, `.xlsx` or `.pptx`.
 Pictures (`.png`, `.jpg`, ...) can be read one at a time with OCR but are not indexed.
 
 ## Knowledge kept between sessions

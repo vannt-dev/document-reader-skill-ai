@@ -16,6 +16,14 @@ All notable changes to this project are documented here. The format follows
   document defines (`UTF-8`, `ISO-8601`) are listed apart. The ID pattern given to
   `build_cache.py --id-pattern` is reused; `--id-pattern` overrides it. Without a cache the
   documents in the manifest are read directly.
+- OpenDocument files are read with the standard library: `.odt` like a Word document
+  (headings, paragraphs, lists, tables; comments, deleted text and footnotes left out), `.ods`
+  like a workbook (the values saved with the file) and `.odp` like a deck (titles, text, tables
+  and speaker notes). They are indexed, searched and cached like the other documents.
+- Old binary `.doc`, `.xls` and `.ppt` files are read when LibreOffice is installed: `soffice`
+  converts them, headless, to `.docx`, `.xlsx` or `.pptx` in a temporary folder that is removed
+  after reading. Without LibreOffice they fail with a message saying to install it or to save
+  the file in the newer format; the index and the cache record that error on the file.
 
 ## [1.7.0] - 2026-11-25
 
