@@ -183,9 +183,7 @@ def odf_text(element) -> str:
 
 
 def _cell_text(cell) -> str:
-    return " ".join(
-        text for text in (odf_text(p) for p in cell.iter() if p.tag in (f"{TEXT}p", f"{TEXT}h")) if text
-    ).replace("\n", " ")
+    return " ".join(text for _, _, text in _blocks(cell)).replace("\n", " ")
 
 
 def _table_rows(table) -> list[str]:
@@ -251,6 +249,8 @@ def odp_slides(path: Path) -> list[dict]:
     for number, page in enumerate(presentation.findall(f"{DRAW}page"), 1):
         title, lines, notes = None, [], []
         for child in page:
+            if child.tag in SKIPPED:
+                continue  # a comment on the slide
             if child.tag == f"{PRESENTATION}notes":
                 for frame in child.iter(f"{DRAW}frame"):
                     if frame.get(f"{PRESENTATION}class") == "notes":

@@ -32,8 +32,6 @@ def main() -> int:
     add_output_argument(parser)
     args = parser.parse_args()
     try:
-        from openpyxl.utils.cell import range_boundaries
-
         from office_formats import open_workbook
 
         path = require_path(args.document, suffixes_of("excel"))
@@ -44,6 +42,8 @@ def main() -> int:
                 raise ValueError(f"Unknown sheet {args.sheet!r}; choose from {workbook.sheetnames}")
             sheet = workbook[args.sheet]
             if args.cell_range:
+                from openpyxl.utils.cell import range_boundaries
+
                 min_col, min_row, max_col, max_row = range_boundaries(args.cell_range)
             else:
                 min_col, min_row = 1, args.header_row

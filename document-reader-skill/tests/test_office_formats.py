@@ -62,7 +62,8 @@ ODT_BODY = """<office:text>
 <table:table-cell><text:p>Rule</text:p></table:table-cell>
 <table:table-cell table:number-columns-repeated="3"/></table:table-row></table:table-header-rows>
 <table:table-row><table:table-cell><text:p>R-1</text:p></table:table-cell>
-<table:table-cell><text:p>Lock after 5 attempts</text:p></table:table-cell></table:table-row>
+<table:table-cell><text:p>Lock after 5 attempts<office:annotation><dc:creator>Lan</dc:creator>
+<text:p>Or 3?</text:p></office:annotation></text:p></table:table-cell></table:table-row>
 </table:table>
 <text:section><text:p>Inside a section.</text:p></text:section>
 </office:text>"""
@@ -182,6 +183,7 @@ ODP_BODY = """<office:presentation>
 <draw:frame><table:table><table:table-row><table:table-cell><text:p>R-1</text:p></table:table-cell>
 <table:table-cell><text:p>Lock after 5 attempts</text:p></table:table-cell></table:table-row></table:table></draw:frame>
 <draw:custom-shape><text:p>A shape with text</text:p></draw:custom-shape>
+<office:annotation><dc:creator>Lan</dc:creator><text:p>A slide comment.</text:p></office:annotation>
 <presentation:notes><draw:page-thumbnail/>
 <draw:frame presentation:class="notes"><draw:text-box><text:p>Mention the audit.</text:p></draw:text-box></draw:frame>
 </presentation:notes>
