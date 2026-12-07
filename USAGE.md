@@ -167,6 +167,24 @@ coi là "đã sửa". Agent chỉ áp dụng các mục này thay vì đọc l�
 cũ của skill vẫn dùng được: lần build đầu sau khi tài liệu đổi sẽ có báo cáo, còn trước đó
 lệnh trả về `no_previous_version`.
 
+### 3.5. Tra một mã requirement
+
+```bash
+# REQ-12 được định nghĩa ở đâu (kèm nội dung) và mọi chỗ nhắc tới nó
+"$PY" "$SKILL/scripts/query_cache.py" --requirement REQ-12
+
+# Mã được nhắc tới nhưng không tài liệu nào định nghĩa; --uncited thêm mã định nghĩa mà không ai nhắc
+"$PY" "$SKILL/scripts/query_cache.py" --check-requirements --uncited
+```
+
+Định nghĩa là dòng, mục danh sách, heading hoặc dòng bảng bắt đầu bằng mã (đúng quy tắc của báo
+cáo thay đổi), hoặc dòng Excel/CSV có ô mã. Mọi chỗ khác có mã là trích dẫn, kèm `in_requirement`
+khi nằm trong một requirement khác (như test case `TC-5 | REQ-12`). Mã khớp nguyên mã: `FR-3`
+không khớp trong `FR-3.1`. Chữ trông như mã nhưng thuộc loại không tài liệu nào định nghĩa
+(`UTF-8`, `ISO-8601`) nằm riêng trong `other_ids`. Mã dạng khác: thêm `--id-pattern`, hoặc build
+cache với `build_cache.py --id-pattern` để lệnh tự dùng lại. Chưa có cache thì lệnh đọc thẳng
+tài liệu trong `manifest.json` (chậm hơn).
+
 ### Bảng lệnh nhanh
 
 | Mục đích | Lệnh |
@@ -178,6 +196,8 @@ lệnh trả về `no_previous_version`.
 | Query 1 tài liệu | `query_cache.py --doc <doc-id>` |
 | Query 1 block | `query_cache.py --block-id "<id>"` |
 | Tài liệu đổi gì so với bản trước | `query_cache.py --changes --doc <doc-id>` |
+| Mã requirement định nghĩa ở đâu, được nhắc ở đâu | `query_cache.py --requirement REQ-12` |
+| Mã được nhắc nhưng không được định nghĩa (và ngược lại) | `query_cache.py --check-requirements --uncited` |
 | Inspect cấu trúc Excel (kèm biểu đồ và SmartArt của từng sheet trong `graphics`) | `inspect_excel.py requirements/api.xlsx --preview-rows 5` |
 | Outline Markdown | `read_markdown.py requirements/business.md --outline-only` |
 | Outline PDF (số trang, bookmark, trang không có chữ) | `read_pdf.py requirements/policy.pdf --outline-only` |

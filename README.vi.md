@@ -84,6 +84,10 @@ Khi một tài liệu được sửa, cache chỉ đọc lại tài liệu đó 
 thêm, sửa, xóa (theo mã requirement như `REQ-12`, theo heading, theo dòng bảng), để
 agent chỉ áp dụng phần đã đổi: `query_cache.py --changes --doc <doc-id>`.
 
+`query_cache.py --requirement REQ-12` cho biết một mã requirement được định nghĩa ở đâu,
+kèm nội dung, và mọi chỗ nhắc tới nó; `query_cache.py --check-requirements` liệt kê các mã
+được nhắc tới mà không tài liệu nào định nghĩa (`--uncited`: cả mã không ai nhắc tới).
+
 Tìm nhiều từ, như `query_cache.py "dang nhap mat khau"`, trả về các block chứa đủ mọi
 từ và xếp block khớp nhất lên đầu: block chứa nhiều từ hơn, rồi block có các từ đứng
 liền nhau đúng như gõ, rồi block mà các từ hiếm hơn hoặc lặp lại nhiều hơn.

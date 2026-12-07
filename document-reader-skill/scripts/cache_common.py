@@ -13,6 +13,21 @@ def doc_id_for(relative_path: str) -> str:
     return slug or "doc"
 
 
+def unique_doc_id(doc_id: str, used: set[str]) -> str:
+    """`doc_id`, or `doc_id-2`, `-3` ... when another document already has it, and remember it.
+
+    Different paths can slugify to the same doc_id ("a-b.md" and "a_b.md"); one cache file
+    must never overwrite another.
+    """
+    if doc_id in used:
+        suffix = 2
+        while f"{doc_id}-{suffix}" in used:
+            suffix += 1
+        doc_id = f"{doc_id}-{suffix}"
+    used.add(doc_id)
+    return doc_id
+
+
 def column_letter(index: int) -> str:
     if index < 1:
         raise ValueError("column index must be >= 1")

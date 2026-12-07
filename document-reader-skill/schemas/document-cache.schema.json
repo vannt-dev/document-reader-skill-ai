@@ -7,6 +7,10 @@
   "required": ["schema_version", "documents"],
   "properties": {
     "schema_version": { "const": "1.0" },
+    "id_pattern": {
+      "type": "string",
+      "description": "The requirement ID pattern given to build_cache.py --id-pattern; query_cache.py --requirement and --check-requirements use it."
+    },
     "documents": {
       "type": "array",
       "items": {

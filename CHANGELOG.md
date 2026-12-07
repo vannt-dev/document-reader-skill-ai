@@ -6,6 +6,17 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `query_cache.py --requirement REQ-12` shows where a requirement ID is defined (document,
+  block, sheet row and cell, page or heading, with its text) and every place that cites it, each
+  with `in_requirement` when it sits inside another requirement, such as a test case row.
+  `query_cache.py --check-requirements` lists the IDs cited somewhere but defined in no document;
+  `--uncited` adds the IDs defined but cited nowhere. Words shaped like IDs of a kind no
+  document defines (`UTF-8`, `ISO-8601`) are listed apart. The ID pattern given to
+  `build_cache.py --id-pattern` is reused; `--id-pattern` overrides it. Without a cache the
+  documents in the manifest are read directly.
+
 ## [1.7.0] - 2026-11-25
 
 Reads e-mail files: `.eml` and Outlook `.msg`, with their attachments on request.

@@ -78,6 +78,14 @@ When a document's hash changes, `build_cache.py` compares the new version with t
 - Update the code, tests and `knowledge.md` for those entries only, and record the new `sha256` for the document. Leave knowledge from unchanged entries as it is.
 - Read the whole document again instead when the status is `no_previous_version` or `stale` (rebuild first), when the report says `report_truncated`, when `diff_truncated` hides a change you need, or when `previous_sha256` is not the hash recorded in `knowledge.md`: the report then compares with a version you never applied, because the document changed more than once between builds.
 
+## Trace a requirement ID
+
+- Run `query_cache.py --requirement REQ-12` when a task, a ticket, a test or a document names a requirement ID: it returns where the ID is `defined` (each place with `doc_id`, `block_id`, `ref` such as sheet and row, `cell`, page or heading, and the requirement's `text`) and every place that cites it under `citations`, with `in_requirement` when the citation sits inside another requirement (a test case row `TC-5 | REQ-12`, a requirement that depends on it). Use it instead of a keyword search for an ID, and read the definition before implementing; fetch the whole block with `--block-id` when the `text` is cut (`text_truncated`).
+- An ID matches only as a whole: `FR-3` is not found in `FR-3.1`, nor `REQ-1` in `REQ-10`. Definitions follow the change report's rule: a line, list item, heading or table row that starts with the ID, or the ID cell of an Excel, CSV or PDF table row.
+- When the result has no definition, say the requirement is not defined in the documents read and quote the citations; never invent its text. When it has several, say so and ask which one is current if they differ.
+- Run `query_cache.py --check-requirements` before planning a batch, or when asked for gaps: `undefined` lists the IDs cited but defined nowhere, with their citations; add `--uncited` to list the IDs defined but cited nowhere (a requirement no test or other document refers to). IDs of a kind no document defines (`UTF-8`, `ISO-8601`) sit apart under `other_ids`; they are rarely requirements.
+- IDs of another form: pass `--id-pattern` (or build the cache with `build_cache.py --id-pattern`, which these commands then reuse). Without a cache, the manifest's documents are read directly (`source: documents`); results from a `stale` document carry no `text` until the cache is rebuilt.
+
 ## Coding Agent Mode: update the current project
 
 1. Treat the current working directory as the project boundary unless the user names another boundary.
@@ -130,6 +138,8 @@ python scripts/build_cache.py --manifest .document-reader/manifest.json --email-
 python scripts/query_cache.py "authentication" --doc api-xlsx --max-results 25
 python scripts/query_cache.py "password reset lockout" --limit 10 --explain
 python scripts/query_cache.py --changes --doc api-xlsx
+python scripts/query_cache.py --requirement REQ-12
+python scripts/query_cache.py --check-requirements --uncited
 ```
 
 ## Guardrails

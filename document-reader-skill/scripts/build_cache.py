@@ -10,7 +10,9 @@ import sys
 from pathlib import Path
 
 from cache_changes import compare
-from cache_common import column_letter, doc_id_for, excel_block_ranges, markdown_sections, slugify
+from cache_common import (
+    column_letter, doc_id_for, excel_block_ranges, markdown_sections, slugify, unique_doc_id,
+)
 from common import add_output_argument, emit, json_value
 import cache_config
 
@@ -366,15 +368,7 @@ def build(
     used_doc_ids: set[str] = set()
     for entry in manifest.get("documents", []):
         rel = entry["path"]
-        doc_id = doc_id_for(rel)
-        # Different paths can slugify to the same doc_id (e.g. "a-b.md" and
-        # "a_b.md"); disambiguate so one cache file never overwrites another.
-        if doc_id in used_doc_ids:
-            suffix = 2
-            while f"{doc_id}-{suffix}" in used_doc_ids:
-                suffix += 1
-            doc_id = f"{doc_id}-{suffix}"
-        used_doc_ids.add(doc_id)
+        doc_id = unique_doc_id(doc_id_for(rel), used_doc_ids)
         sha256 = entry.get("sha256", "")
         doc_type = entry.get("type", "excel")
         cache_file = cache_subdir / f"{doc_id}.json"
@@ -418,6 +412,9 @@ def build(
         documents.append(_index_entry(cache_payload))
 
     index = {"schema_version": "1.0", "documents": documents}
+    if id_pattern:
+        # query_cache.py --requirement and --check-requirements read IDs of the same form.
+        index["id_pattern"] = id_pattern
     (cache_dir / "index.json").write_text(
         json.dumps(index, ensure_ascii=False, indent=2, default=str) + "\n",
         encoding="utf-8",
@@ -486,7 +483,8 @@ def main() -> int:
     )
     parser.add_argument(
         "--id-pattern",
-        help="Regular expression for requirement IDs in change reports (default: REQ-12, FR-3.1 style)",
+        help="Regular expression for requirement IDs in change reports and requirement lookups "
+        "(default: REQ-12, FR-3.1 style)",
     )
     parser.add_argument("--share", choices=["local", "commit"], help="Set cache share scope and adjust .gitignore")
     add_output_argument(parser)

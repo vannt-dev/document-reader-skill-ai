@@ -54,7 +54,7 @@ def _defined_id(line: str, pattern: re.Pattern) -> str | None:
     return match.group(0)
 
 
-def _requirements(text: str, pattern: re.Pattern) -> list[tuple[str, int, str]]:
+def text_requirements(text: str, pattern: re.Pattern) -> list[tuple[str, int, str]]:
     """(id, 1-based line in the block, text) for each requirement defined in a block."""
     lines = text.splitlines()
     found = []
@@ -80,6 +80,11 @@ def _requirements(text: str, pattern: re.Pattern) -> list[tuple[str, int, str]]:
         found.append((requirement, number + 1, "\n".join(lines[number:end]).rstrip()))
         number = end if not heading else number + 1
     return found
+
+
+def row_requirement(values: list[str], pattern: re.Pattern) -> str | None:
+    """The requirement a table row defines: its first cell that is an ID and nothing else."""
+    return next((value for value in values if pattern.fullmatch(value)), None)
 
 
 def units(blocks: list[dict], id_pattern: str | None = None) -> dict[str, dict]:
@@ -109,7 +114,7 @@ def units(blocks: list[dict], id_pattern: str | None = None) -> dict[str, dict]:
             for row in content.get("rows", []):
                 cells = row.get("cells", [])
                 values = [str(cell).strip() if cell is not None else "" for cell in cells]
-                requirement = next((value for value in values if pattern.fullmatch(value)), None)
+                requirement = row_requirement(values, pattern)
                 first = values[0][:80] if values else ""
                 key = requirement or first or f"row {row['row']}"
                 label = f"{named}row {row['row']}" + (f": {requirement or first}" if key != f"row {row['row']}" else "")
@@ -136,7 +141,7 @@ def units(blocks: list[dict], id_pattern: str | None = None) -> dict[str, dict]:
             "kind": "section", "label": block["label"], "block_id": block["block_id"], "ref": ref,
             "text": text, "hash": _digest(_normalize(text)),
         })
-        for requirement, line, body in _requirements(text, pattern):
+        for requirement, line, body in text_requirements(text, pattern):
             add(requirement, {
                 "kind": "requirement", "requirement_id": requirement,
                 "label": body.splitlines()[0].strip()[:120], "block_id": block["block_id"],
