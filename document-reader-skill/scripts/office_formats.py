@@ -28,6 +28,7 @@ TABLE = "{urn:oasis:names:tc:opendocument:xmlns:table:1.0}"
 DRAW = "{urn:oasis:names:tc:opendocument:xmlns:drawing:1.0}"
 PRESENTATION = "{urn:oasis:names:tc:opendocument:xmlns:presentation:1.0}"
 SVG = "{urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0}"
+STYLE = "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}"
 
 # What an old binary file is converted to, and its OpenDocument sibling, for messages.
 LEGACY_TARGETS = {".doc": (".docx", ".odt"), ".xls": (".xlsx", ".ods"), ".ppt": (".pptx", ".odp")}
@@ -215,6 +216,24 @@ def _remove(folder: Path) -> None:
 # --- OpenDocument text --------------------------------------------------------
 
 
+def _part(path: Path, name: str) -> bytes | None:
+    """A part of an OpenDocument file, None when it has none."""
+    try:
+        with zipfile.ZipFile(path) as archive:
+            try:
+                info = archive.getinfo(name)
+            except KeyError:
+                return None
+            if info.file_size > MAX_CONTENT_BYTES:
+                raise ValueError(f"{name} is larger than {MAX_CONTENT_BYTES // (1024 * 1024)} MB")
+            data = archive.read(info)
+    except zipfile.BadZipFile:
+        return None
+    if b"<!DOCTYPE" in data or b"<!ENTITY" in data:
+        raise ValueError(f"{name} declares a DTD; refusing to read it")
+    return data
+
+
 def _content(path: Path, kind: str):
     """The parsed content.xml of an OpenDocument file."""
     try:
@@ -271,38 +290,76 @@ def _rows(table):
             yield from _rows(child)
 
 
-def odf_text(element, budget: _Budget) -> str:
-    """The text of a paragraph or heading: spaces, tabs and line breaks as written, without
-    comments, deleted text or footnotes."""
+class _Notes:
+    """The footnotes and endnotes cited while reading a text document, each kind numbered
+    from 1 in the order cited, like Word's."""
+
+    def __init__(self, budget: _Budget):
+        self.budget = budget
+        self.numbers: dict[str, int] = {"footnote": 0, "endnote": 0}
+
+    def cite(self, note) -> dict:
+        kind = "endnote" if note.get(f"{TEXT}note-class") == "endnote" else "footnote"
+        self.numbers[kind] += 1
+        body = note.find(f"{TEXT}note-body")
+        text = "\n".join(entry[2] for entry in _blocks(body, self.budget)) if body is not None else ""
+        return {"kind": kind, "number": self.numbers[kind], "text": text}
+
+
+def _odf_texts(element, budget: _Budget, notes: _Notes | None = None) -> tuple[str, str, list[dict]]:
+    """(text, noted, cited): the text of a paragraph or heading, spaces, tabs and line breaks as
+    written, without comments, deleted text or footnotes; with `notes`, also the text with a
+    mark, `[footnote 1]`, where each note is cited, and the notes cited."""
     parts: list[str] = []
+    noted: list[str] = []
+    cited: list[dict] = []
+
+    def add(text: str) -> None:
+        parts.append(text)
+        noted.append(text)
 
     def visit(node) -> None:
         if node.text:
-            parts.append(node.text)
+            add(node.text)
         for child in node:
             if child.tag == f"{TEXT}s":
                 spaces = _count(child, f"{TEXT}c", MAX_SPACES)
                 budget.spend(spaces - 1)
-                parts.append(" " * spaces)
+                add(" " * spaces)
             elif child.tag == f"{TEXT}tab":
-                parts.append("\t")
+                add("\t")
             elif child.tag == f"{TEXT}line-break":
-                parts.append("\n")
+                add("\n")
+            elif child.tag == f"{TEXT}note" and notes is not None:
+                note = notes.cite(child)
+                cited.append(note)
+                noted.append(f"[{note['kind']} {note['number']}]")
             elif child.tag not in SKIPPED:
                 visit(child)
             if child.tail:
-                parts.append(child.tail)
+                add(child.tail)
 
     visit(element)
-    return "".join(parts).strip()
+    return "".join(parts).strip(), "".join(noted).strip() if cited else "", cited
 
 
-def _cell_text(cell, budget: _Budget) -> str:
-    return " ".join(text for _, _, text in _blocks(cell, budget)).replace("\n", " ")
+def odf_text(element, budget: _Budget) -> str:
+    """The text of a paragraph or heading, without comments, deleted text or footnotes."""
+    return _odf_texts(element, budget)[0]
 
 
-def _table_rows(table, budget: _Budget) -> list[str]:
-    """A text table's rows as `cell | cell`, without the empty cells that end a row.
+def _cell_text(cell, budget: _Budget, notes: _Notes | None = None) -> tuple[str, str, list[dict]]:
+    """(text, noted, cited) of a table cell, its paragraphs on one line."""
+    blocks = list(_blocks(cell, budget, notes))
+    cited = [note for block in blocks for note in block[4]]
+    text = " ".join(block[2] for block in blocks).replace("\n", " ")
+    noted = " ".join(block[3] or block[2] for block in blocks).replace("\n", " ") if cited else ""
+    return text, noted, cited
+
+
+def _table_rows(table, budget: _Budget, notes: _Notes | None = None) -> list[tuple[str, str, list[dict]]]:
+    """A text table's rows as (`cell | cell`, the same with note marks, the notes cited),
+    without the empty cells that end a row.
 
     A row repeated (number-rows-repeated) is shown once; a cell repeated across columns is shown
     as often as it repeats, up to MAX_COLUMNS in a row, its copies counted against `budget`.
@@ -310,6 +367,8 @@ def _table_rows(table, budget: _Budget) -> list[str]:
     rows = []
     for row in _rows(table):
         cells: list[str] = []
+        marked: list[str] = []
+        cited: list[dict] = []
         column = 0
         for cell in row:
             if cell.tag not in CELLS:
@@ -318,52 +377,86 @@ def _table_rows(table, budget: _Budget) -> list[str]:
                 break
             repeat = min(_count(cell, f"{TABLE}number-columns-repeated", MAX_COLUMNS), MAX_COLUMNS - column)
             column += repeat
-            text = _cell_text(cell, budget)
+            text, noted, cell_notes = _cell_text(cell, budget, notes)
+            cited += cell_notes
             if text:
                 budget.spend((len(text) + 3) * (repeat - 1))
                 cells.extend([text] * repeat)
+                marked.extend([noted or text] * repeat)
             else:
                 cells.append(text)
+                marked.append(noted)
         while cells and not cells[-1]:
             cells.pop()
+            marked.pop()
         if cells:
-            rows.append(" | ".join(cells))
+            rows.append((" | ".join(cells), " | ".join(marked) if cited else "", cited))
     return rows
 
 
-def _blocks(container, budget: _Budget):
-    """(kind, level, text) for the headings, paragraphs and table rows under `container`."""
+def _blocks(container, budget: _Budget, notes: _Notes | None = None):
+    """(kind, level, text, noted, cited) for the headings, paragraphs and table rows under
+    `container`; `noted` and `cited` stay empty unless `notes` is given."""
     for child in container:
         if child.tag == f"{TEXT}h":
-            text = odf_text(child, budget)
+            text, noted, cited = _odf_texts(child, budget, notes)
             if text:
-                yield "heading", _count(child, f"{TEXT}outline-level", 9), text
+                yield "heading", _count(child, f"{TEXT}outline-level", 9), text, noted, cited
         elif child.tag == f"{TEXT}p":
-            text = odf_text(child, budget)
+            text, noted, cited = _odf_texts(child, budget, notes)
             if text:
-                yield "paragraph", None, text
+                yield "paragraph", None, text, noted, cited
         elif child.tag == f"{TABLE}table":
-            for row in _table_rows(child, budget):
-                yield "table_row", None, row
+            for row, noted, cited in _table_rows(child, budget, notes):
+                yield "table_row", None, row, noted, cited
         elif child.tag in SKIPPED:
             continue
         else:  # lists, list items, sections and the like hold paragraphs
-            yield from _blocks(child, budget)
+            yield from _blocks(child, budget, notes)
 
 
 def odt_items(path: Path) -> list[dict]:
     """Like doc_text.docx_items: non-empty paragraphs, headings and table rows, numbered from 1.
 
-    The text is what the document shows: comments, tracked deletions and footnotes are left out.
+    The text is what the document shows: comments and tracked deletions are left out. An item
+    citing footnotes or endnotes carries `notes` (kind, number, text) and `noted`, its text with
+    their marks, as in docx_items.
     """
     body = _content(path, "text document (.odt)")
     text = body.find(f"{OFFICE}text")
     if text is None:
         raise ValueError("Not an OpenDocument text document: no office:text in content.xml")
-    return [
-        {"kind": kind, "level": level, "text": value, "index": index}
-        for index, (kind, level, value) in enumerate(_blocks(text, _Budget()), 1)
-    ]
+    budget = _Budget()
+    items = []
+    for index, (kind, level, value, noted, cited) in enumerate(_blocks(text, budget, _Notes(budget)), 1):
+        item = {"kind": kind, "level": level, "text": value, "index": index}
+        if cited:
+            item["notes"] = cited
+            if noted:
+                item["noted"] = noted
+        items.append(item)
+    return items
+
+
+def odt_headers_footers(path: Path) -> dict:
+    """Like doc_text.docx_headers_footers: the text of each page header and footer, once each,
+    from the master pages in styles.xml."""
+    found: dict[str, list[str]] = {"headers": [], "footers": []}
+    data = _part(path, "styles.xml")
+    if data is None:
+        return {}
+    budget = _Budget()
+    root = ElementTree.fromstring(data)
+    for page in root.iter(f"{STYLE}master-page"):
+        for child in page:
+            name = child.tag[len(STYLE):] if child.tag.startswith(STYLE) else ""
+            key = "headers" if name.startswith("header") else "footers" if name.startswith("footer") else None
+            if key is None or name.endswith("-style") or child.get(f"{STYLE}display") == "false":
+                continue
+            text = "\n".join(entry[2] for entry in _blocks(child, budget))
+            if text and text not in found[key]:
+                found[key].append(text)
+    return {key: texts for key, texts in found.items() if texts}
 
 
 def odp_slides(path: Path) -> list[dict]:
@@ -382,9 +475,9 @@ def odp_slides(path: Path) -> list[dict]:
             if child.tag == f"{PRESENTATION}notes":
                 for frame in child.iter(f"{DRAW}frame"):
                     if frame.get(f"{PRESENTATION}class") == "notes":
-                        notes.extend(text for _, _, text in _blocks(frame, budget))
+                        notes.extend(entry[2] for entry in _blocks(frame, budget))
                 continue
-            shown = [text for _, _, text in _blocks(child, budget)]
+            shown = [entry[2] for entry in _blocks(child, budget)]
             if child.get(f"{PRESENTATION}class") == "title" and title is None and shown:
                 title = " ".join(shown)
             else:

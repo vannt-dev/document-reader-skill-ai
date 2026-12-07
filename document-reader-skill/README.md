@@ -258,6 +258,17 @@ cache, mỗi mục có `paragraph` để trích dẫn; `tracked_text` trong cach
 `read_docx.py --show-changes`) ghi thay đổi vào văn bản dạng `{++chèn++}` và `{--xóa--}`.
 Tài liệu không có comment hay track changes cho kết quả y như trước.
 
+Footnote và endnote hiện là dấu `[footnote 1]`, `[endnote 1]` ở chỗ văn bản dẫn tới (đánh số
+theo thứ tự xuất hiện), rồi sau các đoạn là một dòng trống và mỗi note một dòng
+(`Footnote 1: ...`); note bị xoá bằng track changes không hiện. Header và footer trang (mỗi nội
+dung một lần) nằm trong `headers` / `footers` của `read_docx.py --outline-only` và của lần đọc
+bắt đầu từ đoạn 1; outline có thêm `footnote_count`, `endnote_count`. Trong cache, note nằm
+trong block của mục dẫn tới nó, header/footer trong block `headers-and-footers`, nên
+`query_cache.py` và tra requirement tìm được chữ trong đó. `search_document.py` tìm được đoạn
+theo chữ trong note của nó và báo kết quả trong header/footer bằng `part`. Cache tạo bằng bản
+cũ chưa có: chạy lại `build_cache.py --force`. File `.odt` cũng vậy (header/footer lấy từ
+master page); `.doc` đời cũ có note nhưng không có header/footer.
+
 Để xem phần review còn mở, chạy `read_docx.py --comments --unresolved` (cả tài liệu, hoặc kèm
 `--heading` / khoảng đoạn): chỉ liệt kê các thread chưa resolve, trả lời nằm dưới comment đầu,
 mỗi thread có `resolved: true|false`, kèm `summary` ("3 open of 7 threads"), `thread_count` và
