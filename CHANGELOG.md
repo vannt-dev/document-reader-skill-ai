@@ -17,7 +17,7 @@ All notable changes to this project are documented here. The format follows
   `build_cache.py --id-pattern` is reused; `--id-pattern` overrides it. Without a cache the
   documents in the manifest are read directly.
 - OpenDocument files are read with the standard library: `.odt` like a Word document
-  (headings, paragraphs, lists, tables; comments, deleted text and footnotes left out), `.ods`
+  (headings, paragraphs, lists, tables; comments and deleted text left out), `.ods`
   like a workbook (the values saved with the file) and `.odp` like a deck (titles, text, tables
   and speaker notes). They are indexed, searched and cached like the other documents.
   A run of spaces is cut at 1,000, and a file whose repeated spaces or table cells would add
@@ -38,7 +38,8 @@ All notable changes to this project are documented here. The format follows
   section that cites them and the headers and footers in a `headers-and-footers` block, so
   `query_cache.py` and the requirement lookup find words in them; `search_document.py` finds a
   paragraph by the words of its notes and reports header and footer matches with `part`. A
-  cache built before needs `build_cache.py --force` to gain them.
+  cache built before needs `build_cache.py --force` to gain them. An `.odt` gets the same, its
+  headers and footers from its master pages; an old `.doc` gets its notes but not its headers.
 
 ## [1.7.0] - 2026-11-25
 

@@ -223,3 +223,101 @@ def test_a_file_that_is_not_a_zip_has_no_headers(tmp_path):
     old = tmp_path / "old.doc"
     old.write_bytes(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1 old binary Office file")
     assert doc_text.docx_headers_footers(old) == {}
+
+
+# --- OpenDocument text (.odt) --------------------------------------------------
+
+ODF_NAMESPACES = (
+    'xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" '
+    'xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" '
+    'xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" '
+    'xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0"'
+)
+
+
+def odf_note(note_id, note_class, citation, text):
+    return (
+        f'<text:note text:id="{note_id}" text:note-class="{note_class}">'
+        f"<text:note-citation>{citation}</text:note-citation>"
+        f"<text:note-body><text:p>{text}</text:p></text:note-body></text:note>"
+    )
+
+
+ODT_BODY = (
+    '<text:h text:outline-level="1">Login</text:h>'
+    f'<text:p>REQ-1 Users log in{odf_note("ftn1", "footnote", "1", "Per account, not per device.")}.</text:p>'
+    f'<text:p>Sessions expire{odf_note("edn1", "endnote", "i", "See REQ-9 for the timeout.")} after 30 minutes.</text:p>'
+    "<table:table><table:table-row><table:table-cell><text:p>Attempts</text:p></table:table-cell>"
+    f'<table:table-cell><text:p>5{odf_note("ftn2", "footnote", "2", "Counted per day.")}</text:p>'
+    "</table:table-cell></table:table-row></table:table>"
+    '<text:h text:outline-level="1">Logout</text:h><text:p>REQ-2 Users log out.</text:p>'
+)
+
+ODT_STYLES = (
+    "<office:master-styles>"
+    '<style:master-page style:name="Standard">'
+    "<style:header><text:p>ACME SRS v1.2 Confidential</text:p></style:header>"
+    "<style:header-first><text:p>ACME SRS v1.2 Confidential</text:p></style:header-first>"
+    '<style:header-left style:display="false"><text:p>Hidden</text:p></style:header-left>'
+    "<style:footer><text:p>Owner: Lan</text:p></style:footer>"
+    "</style:master-page>"
+    '<style:master-page style:name="Endnote"/>'
+    "</office:master-styles>"
+)
+
+
+def write_odt(path, body=ODT_BODY, styles=ODT_STYLES):
+    import zipfile
+
+    with zipfile.ZipFile(path, "w") as archive:
+        archive.writestr("mimetype", "application/vnd.oasis.opendocument.text", compress_type=zipfile.ZIP_STORED)
+        archive.writestr(
+            "content.xml",
+            f'<?xml version="1.0" encoding="UTF-8"?><office:document-content {ODF_NAMESPACES}>'
+            f"<office:body><office:text>{body}</office:text></office:body></office:document-content>",
+        )
+        if styles is not None:
+            archive.writestr(
+                "styles.xml",
+                f'<?xml version="1.0" encoding="UTF-8"?><office:document-styles {ODF_NAMESPACES}>'
+                f"{styles}</office:document-styles>",
+            )
+    return path
+
+
+def test_odt_notes_are_marked_and_listed_like_word(tmp_path):
+    items = doc_text.docx_items(write_odt(tmp_path / "spec.odt"))
+    assert [item["text"] for item in items] == [
+        "Login", "REQ-1 Users log in.", "Sessions expire after 30 minutes.", "Attempts | 5",
+        "Logout", "REQ-2 Users log out.",
+    ]
+    assert doc_text.docx_render(items[:4]).splitlines() == [
+        "# Login",
+        "REQ-1 Users log in[footnote 1].",
+        "Sessions expire[endnote 1] after 30 minutes.",
+        "Attempts | 5[footnote 2]",
+        "",
+        "Footnote 1: Per account, not per device.",
+        "Endnote 1: See REQ-9 for the timeout.",
+        "Footnote 2: Counted per day.",
+    ]
+    assert doc_text.docx_render(items[4:]) == "# Logout\nREQ-2 Users log out."
+
+
+def test_odt_headers_and_footers_come_from_the_master_pages(tmp_path):
+    path = write_odt(tmp_path / "spec.odt")
+    expected = {"headers": ["ACME SRS v1.2 Confidential"], "footers": ["Owner: Lan"]}
+    assert doc_text.docx_headers_footers(path) == expected
+    outline = read_docx.outline(path)
+    assert outline["footnote_count"] == 2 and outline["endnote_count"] == 1
+    assert {key: outline[key] for key in expected} == expected
+    assert doc_text.docx_headers_footers(write_odt(tmp_path / "bare.odt", styles=None)) == {}
+
+
+def test_odt_cache_holds_notes_and_a_header_block(tmp_path):
+    blocks = build_cache.extract_docx(write_odt(tmp_path / "spec.odt"))
+    by_label = {block["label"]: block for block in blocks}
+    assert "Footnote 1: Per account, not per device." in by_label["Login"]["content"]["text"]
+    assert by_label["Headers and footers"]["content"]["text"] == (
+        "Header: ACME SRS v1.2 Confidential\nFooter: Owner: Lan"
+    )

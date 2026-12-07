@@ -492,10 +492,14 @@ def _note_texts(archive: zipfile.ZipFile) -> dict[tuple[str, str], str]:
 def docx_headers_footers(path: Path) -> dict:
     """`headers` and `footers`: the text of each page header and footer of the document, once
     each (a first-page header that repeats the others is not listed again). Empty for a
-    document with none, so a plain document gains no keys."""
+    document with none, so a plain document gains no keys. An .odt keeps them in styles.xml."""
+    if Path(path).suffix.lower() == ".odt":
+        from office_formats import odt_headers_footers
+
+        return odt_headers_footers(path)
     found: dict[str, list[str]] = {"headers": [], "footers": []}
     if not zipfile.is_zipfile(path):
-        return {}  # an old .doc read through a converted copy, which keeps none
+        return {}  # an old .doc is not read for them: that would take a second conversion
     with zipfile.ZipFile(path) as archive:
         document = _read_part(archive, "word/document.xml")
         if not document or (b"headerReference" not in document and b"footerReference" not in document):

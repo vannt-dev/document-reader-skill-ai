@@ -84,7 +84,8 @@ alongside, each with its author, date and paragraph.
 `read_docx.py --comments --unresolved` lists only the comment threads that are still open.
 Footnotes and endnotes show as `[footnote 1]` where the text cites them and are listed after
 the paragraphs (`Footnote 1: ...`); page headers and footers come as `headers` and `footers`
-in the outline and in a read from the first paragraph, and in the cache as their own block.
+in the outline and in a read from the first paragraph, and in the cache as their own block
+(`.docx` and `.odt`).
 
 Charts are read from the data the file keeps with them (title, series, categories and
 values, as a table of `cell | cell` rows) and SmartArt as its text, one line a node:

@@ -266,7 +266,8 @@ bắt đầu từ đoạn 1; outline có thêm `footnote_count`, `endnote_count`
 trong block của mục dẫn tới nó, header/footer trong block `headers-and-footers`, nên
 `query_cache.py` và tra requirement tìm được chữ trong đó. `search_document.py` tìm được đoạn
 theo chữ trong note của nó và báo kết quả trong header/footer bằng `part`. Cache tạo bằng bản
-cũ chưa có: chạy lại `build_cache.py --force`.
+cũ chưa có: chạy lại `build_cache.py --force`. File `.odt` cũng vậy (header/footer lấy từ
+master page); `.doc` đời cũ có note nhưng không có header/footer.
 
 Để xem phần review còn mở, chạy `read_docx.py --comments --unresolved` (cả tài liệu, hoặc kèm
 `--heading` / khoảng đoạn): chỉ liệt kê các thread chưa resolve, trả lời nằm dưới comment đầu,
