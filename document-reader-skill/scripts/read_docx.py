@@ -7,7 +7,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from common import add_output_argument, emit, require_path
+from common import add_output_argument, emit, require_path, suffixes_of
 from doc_text import (
     NO_COMMENT_STATE, docx_annotations, docx_has_comment_state, docx_items, docx_outline, docx_render,
     docx_sections, docx_threads,
@@ -109,7 +109,7 @@ def main() -> int:
     add_output_argument(parser)
     args = parser.parse_args()
     try:
-        path = require_path(args.document, {".docx"})
+        path = require_path(args.document, suffixes_of("docx"))
         if args.max_chars < 1:
             raise ValueError("max-chars must be positive")
         if args.unresolved and not args.comments:

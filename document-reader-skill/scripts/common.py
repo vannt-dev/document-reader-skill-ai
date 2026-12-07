@@ -82,6 +82,13 @@ DOCUMENT_TYPES = {
     ".pdf": "pdf",
     ".docx": "docx",
     ".pptx": "pptx",
+    # OpenDocument and old binary Office files are read as their Office Open XML kin.
+    ".ods": "excel",
+    ".xls": "excel",
+    ".odt": "docx",
+    ".doc": "docx",
+    ".odp": "pptx",
+    ".ppt": "pptx",
     ".csv": "csv",
     ".tsv": "csv",
     ".txt": "text",
@@ -90,6 +97,13 @@ DOCUMENT_TYPES = {
     ".eml": "email",
     ".msg": "email",
 }
+
+
+
+def suffixes_of(doc_type: str) -> set[str]:
+    """The file suffixes read as `doc_type`: suffixes_of("docx") is {".docx", ".odt", ".doc"}."""
+    return {suffix for suffix, kind in DOCUMENT_TYPES.items() if kind == doc_type}
+
 
 # Byte-order marks, longest first: the UTF-32 LE mark starts with the UTF-16 LE one.
 BOMS = [

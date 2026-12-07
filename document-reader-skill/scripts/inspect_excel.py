@@ -12,8 +12,9 @@ from __future__ import annotations
 import argparse
 import sys
 
-from common import add_output_argument, emit, json_value, require_path
+from common import add_output_argument, emit, json_value, require_path, suffixes_of
 from doc_text import xlsx_graphics
+from office_formats import open_workbook
 
 
 def graphics_json(graphics: list[dict]) -> list[dict]:
@@ -38,36 +39,34 @@ def main() -> int:
     add_output_argument(parser)
     args = parser.parse_args()
     try:
-        from openpyxl import load_workbook
-
-        path = require_path(args.document, {".xlsx", ".xlsm"})
+        path = require_path(args.document, suffixes_of("excel"))
         if args.preview_rows < 0 or args.max_columns < 1:
             raise ValueError("preview-rows must be >= 0 and max-columns must be >= 1")
-        workbook = load_workbook(path, read_only=True, data_only=args.data_only, keep_links=False)
-        graphics = xlsx_graphics(path)
-        sheets = []
-        for sheet in workbook.worksheets:
-            preview = []
-            for row in sheet.iter_rows(
-                min_row=1,
-                max_row=min(sheet.max_row or 1, args.preview_rows),
-                max_col=min(sheet.max_column or 1, args.max_columns),
-                values_only=True,
-            ):
-                preview.append([json_value(value) for value in row])
-            sheets.append({
-                "name": sheet.title,
-                "rows": sheet.max_row,
-                "columns": sheet.max_column,
-                "preview": preview,
-                "preview_truncated_columns": (sheet.max_column or 0) > args.max_columns,
-                **({"graphics": graphics_json(graphics[sheet.title])} if sheet.title in graphics else {}),
-            })
-        for name in workbook.sheetnames:
-            if name in graphics and name not in {sheet["name"] for sheet in sheets}:
-                sheets.append({"name": name, "chart_sheet": True, "graphics": graphics_json(graphics[name])})
-        emit({"document": str(path), "type": "excel", "data_only": args.data_only, "sheets": sheets}, args.output)
-        workbook.close()
+        with open_workbook(path, args.data_only) as (workbook, xlsx):
+            # Charts are read from Office Open XML: an .xls through its converted copy, an .ods not.
+            graphics = xlsx_graphics(xlsx) if xlsx is not None else {}
+            sheets = []
+            for sheet in workbook.worksheets:
+                preview = []
+                for row in sheet.iter_rows(
+                    min_row=1,
+                    max_row=min(sheet.max_row or 1, args.preview_rows),
+                    max_col=min(sheet.max_column or 1, args.max_columns),
+                    values_only=True,
+                ):
+                    preview.append([json_value(value) for value in row])
+                sheets.append({
+                    "name": sheet.title,
+                    "rows": sheet.max_row,
+                    "columns": sheet.max_column,
+                    "preview": preview,
+                    "preview_truncated_columns": (sheet.max_column or 0) > args.max_columns,
+                    **({"graphics": graphics_json(graphics[sheet.title])} if sheet.title in graphics else {}),
+                })
+            for name in workbook.sheetnames:
+                if name in graphics and name not in {sheet["name"] for sheet in sheets}:
+                    sheets.append({"name": name, "chart_sheet": True, "graphics": graphics_json(graphics[name])})
+            emit({"document": str(path), "type": "excel", "data_only": args.data_only, "sheets": sheets}, args.output)
         return 0
     except Exception as exc:
         print(f"error: {exc}", file=sys.stderr)

@@ -230,11 +230,10 @@ def extract_csv(path: Path, window: int) -> list[dict]:
 
 
 def extract_excel(path: Path, window: int) -> list[dict]:
-    from openpyxl import load_workbook
+    from office_formats import open_workbook
 
-    workbook = load_workbook(path, read_only=True, data_only=False, keep_links=False)
     blocks = []
-    try:
+    with open_workbook(path) as (workbook, xlsx):
         for sheet in workbook.worksheets:
             max_row = sheet.max_row or 0
             max_col = sheet.max_column or 0
@@ -264,9 +263,10 @@ def extract_excel(path: Path, window: int) -> list[dict]:
                     "label": label,
                     "content": {"headers": headers, "rows": rows},
                 })
-    finally:
-        workbook.close()
-    return blocks + excel_graphic_blocks(path)
+        # Charts are read from Office Open XML: an .xls through its converted copy, an .ods not.
+        if xlsx is not None:
+            blocks += excel_graphic_blocks(xlsx)
+    return blocks
 
 
 def extract_email(path: Path, window: int, attachments: bool = False) -> tuple[list[dict], list[dict]]:

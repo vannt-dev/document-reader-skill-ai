@@ -48,13 +48,15 @@ def markdown_metadata(path: Path, max_headings: int) -> dict:
 
 
 def excel_metadata(path: Path, preview_rows: int, max_columns: int) -> dict:
-    try:
-        from openpyxl import load_workbook
-    except ImportError as exc:
-        raise RuntimeError("Excel indexing requires openpyxl: python -m pip install openpyxl") from exc
-    workbook = load_workbook(path, read_only=True, data_only=False, keep_links=False)
+    from office_formats import open_workbook
+
+    if path.suffix.lower() != ".ods":
+        try:
+            import openpyxl  # noqa: F401
+        except ImportError as exc:
+            raise RuntimeError("Excel indexing requires openpyxl: python -m pip install openpyxl") from exc
     sheets = []
-    try:
+    with open_workbook(path) as (workbook, _):
         for sheet in workbook.worksheets:
             preview = []
             for row in sheet.iter_rows(
@@ -71,8 +73,6 @@ def excel_metadata(path: Path, preview_rows: int, max_columns: int) -> dict:
                 "preview": preview,
                 "preview_truncated_columns": (sheet.max_column or 0) > max_columns,
             })
-    finally:
-        workbook.close()
     return {"sheets": sheets}
 
 
@@ -197,6 +197,12 @@ def main() -> int:
                         item["structure"] = csv_metadata(path, args.preview_rows, args.max_columns)
                     else:
                         item["structure"] = LATER_TYPES[item["type"]](path, args.max_headings)
+                except Exception as exc:  # noqa: BLE001
+                    item["structure"] = {"error": str(exc)}
+            elif path.suffix.lower() in {".ods", ".xls"}:
+                # Like the later types: an .xls without LibreOffice is recorded, not fatal.
+                try:
+                    item["structure"] = excel_metadata(path, args.preview_rows, args.max_columns)
                 except Exception as exc:  # noqa: BLE001
                     item["structure"] = {"error": str(exc)}
             else:

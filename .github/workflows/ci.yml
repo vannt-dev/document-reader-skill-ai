@@ -39,6 +39,13 @@ jobs:
       - name: Install Tesseract
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y tesseract-ocr
+      # LibreOffice reads old .doc, .xls and .ppt files; with it the tests convert real files.
+      # Elsewhere those tests skip and a stand-in checks the conversion.
+      - name: Install LibreOffice
+        if: runner.os == 'Linux'
+        run: >-
+          sudo apt-get install -y --no-install-recommends
+          libreoffice-writer-nogui libreoffice-calc-nogui libreoffice-impress-nogui
       - name: Run tests
         working-directory: document-reader-skill
         run: python -B -m pytest tests -p no:cacheprovider -v
