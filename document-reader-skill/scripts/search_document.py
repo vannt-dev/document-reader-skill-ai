@@ -70,7 +70,11 @@ def main() -> int:
 
             kind = DOCUMENT_TYPES[path.suffix.lower()]
             items = docx_items(path) if kind == "docx" else html_items(path)
-            hits = [item["index"] for item in items if find(item["text"])]
+            # A paragraph is found by its own words or by those of the notes it cites.
+            hits = [
+                item["index"] for item in items
+                if find(item["text"]) or any(find(note["text"]) for note in item.get("notes", []))
+            ]
             truncated = len(hits) > args.max_results
             for index in hits[:args.max_results]:
                 start, end = max(1, index - args.context_lines), min(len(items), index + args.context_lines)
@@ -78,6 +82,17 @@ def main() -> int:
                     "paragraph": index, "context_start": start, "context_end": end,
                     "text": docx_render(items[start - 1:end]),
                 })
+            if kind == "docx" and not truncated:
+                from doc_text import docx_headers_footers
+
+                for key, texts in docx_headers_footers(path).items():
+                    for text in texts:
+                        if not find(text):
+                            continue
+                        if len(matches) >= args.max_results:
+                            truncated = True
+                            break
+                        matches.append({"part": key[:-1], "text": text})
         elif DOCUMENT_TYPES[path.suffix.lower()] == "pptx":
             from doc_text import pptx_render, pptx_slides
 

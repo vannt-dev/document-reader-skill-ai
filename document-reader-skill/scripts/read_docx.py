@@ -9,8 +9,8 @@ from pathlib import Path
 
 from common import add_output_argument, emit, require_path, suffixes_of
 from doc_text import (
-    NO_COMMENT_STATE, docx_annotations, docx_has_comment_state, docx_items, docx_outline, docx_render,
-    docx_sections, docx_threads,
+    NO_COMMENT_STATE, docx_annotations, docx_has_comment_state, docx_headers_footers, docx_items, docx_outline,
+    docx_render, docx_sections, docx_threads,
 )
 
 
@@ -25,6 +25,11 @@ def outline(path: Path) -> dict:
     # Counted only when there are any, so a plain document's outline stays as it was.
     for name, count in docx_annotations(items).items():
         result[f"{name[:-1]}_count"] = len(count)
+    for kind in ("footnote", "endnote"):
+        cited = {note["number"] for item in items for note in item.get("notes", []) if note["kind"] == kind}
+        if cited:
+            result[f"{kind}_count"] = len(cited)
+    result.update(docx_headers_footers(path))
     return result
 
 
@@ -63,12 +68,16 @@ def read(
 ) -> dict:
     items, source = _select(path, heading, start, end)
     text = docx_render(items, show_changes)
-    return {
+    result = {
         "document": str(path), "type": "docx",
         "source": source,
         "content": text[:max_chars], "truncated": len(text) > max_chars,
         **docx_annotations(items),
     }
+    # The page headers and footers come with a read that starts at the top of the document.
+    if source["start_paragraph"] == 1:
+        result.update(docx_headers_footers(path))
+    return result
 
 
 def comments(

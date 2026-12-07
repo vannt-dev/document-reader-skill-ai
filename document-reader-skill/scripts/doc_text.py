@@ -67,6 +67,11 @@ REVISION_TYPES = {
 }
 # Gone once every change is accepted.
 REMOVED_REVISIONS = {"deleted", "moved_from"}
+# A note's mark in the body; its text lives in word/footnotes.xml or word/endnotes.xml.
+NOTE_REFERENCES = {f"{W}footnoteReference": "footnote", f"{W}endnoteReference": "endnote"}
+NOTE_PARTS = {"footnote": "word/footnotes.xml", "endnote": "word/endnotes.xml"}
+# Word's own notes that only draw the line above the notes of a page.
+NOTE_SEPARATORS = {"separator", "continuationSeparator", "continuationNotice"}
 CRITIC_MARKS = {
     "inserted": ("{++", "++}"), "moved_to": ("{++", "++}"),
     "deleted": ("{--", "--}"), "moved_from": ("{--", "--}"),
@@ -181,6 +186,12 @@ class _Ranges:
         self.open: dict[str, tuple[list[str], list[str]]] = {}
         self.anchors: dict[str, dict] = {}
         self.located: set[str] = set()
+        # Footnotes and endnotes are numbered, each kind from 1, in the order the body cites them.
+        self.note_numbers: dict[str, dict[str, int]] = {"footnote": {}, "endnote": {}}
+
+    def note_number(self, kind: str, note_id: str) -> int:
+        numbers = self.note_numbers[kind]
+        return numbers.setdefault(note_id, len(numbers) + 1)
 
     def text(self, text: str, removed: bool = False) -> None:
         for kept, deleted in self.open.values():
@@ -203,9 +214,12 @@ def _read_paragraph(paragraph, ranges: _Ranges) -> dict:
 
     `marked` is the text with the changes written in as CriticMarkup ({++inserted++},
     {--deleted--}), `revisions` lists the changes, and `comments` holds the ids of the
-    comments anchored here.
+    comments anchored here. `notes` lists the footnotes and endnotes cited here, and `noted`
+    is the text with their marks, `[footnote 1]`, where the body cites them.
     """
     current: list[str] = []
+    noted: list[str] = []
+    notes: list[dict] = []
     segments: list[tuple[dict | None, list[str]]] = []
     revisions: list[dict] = []
     comments: list[str] = []
@@ -213,6 +227,7 @@ def _read_paragraph(paragraph, ranges: _Ranges) -> dict:
     def add(text: str, revision: dict | None) -> None:
         if revision is None or revision["type"] not in REMOVED_REVISIONS:
             current.append(text)
+            noted.append(text)
             ranges.text(text)
         else:
             ranges.text(text, removed=True)
@@ -238,6 +253,19 @@ def _read_paragraph(paragraph, ranges: _Ranges) -> dict:
                 add("\t", revision)
             elif tag in (f"{W}br", f"{W}cr"):
                 add("\n", revision)
+            elif tag in NOTE_REFERENCES:
+                note_id = child.get(f"{W}id")
+                if note_id is None or (revision is not None and revision["type"] in REMOVED_REVISIONS):
+                    continue  # a note deleted with its mark is not shown
+                kind = NOTE_REFERENCES[tag]
+                number = ranges.note_number(kind, note_id)
+                notes.append({"kind": kind, "id": note_id, "number": number})
+                mark = f"[{kind} {number}]"
+                noted.append(mark)
+                if segments and segments[-1][0] is revision:
+                    segments[-1][1].append(mark)
+                else:
+                    segments.append((revision, [mark]))
             elif tag in REVISION_TYPES:
                 entry = {
                     "type": REVISION_TYPES[tag],
@@ -261,7 +289,10 @@ def _read_paragraph(paragraph, ranges: _Ranges) -> dict:
 
     collect(paragraph, None)
     ranges.text("\n")
-    result = {"text": "".join(current).strip(), "marked": "", "revisions": [], "comments": comments}
+    result = {
+        "text": "".join(current).strip(), "marked": "", "revisions": [], "comments": comments,
+        "noted": "".join(noted).strip() if notes else "", "notes": notes,
+    }
     for entry in revisions:
         text = "".join(entry["parts"])
         if text.strip():
@@ -314,7 +345,7 @@ def _graphic_items(graphic: dict):
         row = graphic["kind"] == "chart" and position > 0
         yield {
             "kind": "table_row" if row else "paragraph", "level": None, "text": line,
-            "marked": "", "revisions": [], "comments": [],
+            "marked": "", "revisions": [], "comments": [], "noted": "", "notes": [],
         }
 
 
@@ -332,20 +363,24 @@ def _walk(container, style_levels: dict[str, int], ranges: _Ranges, graphics: di
         elif child.tag == f"{W}tbl":
             placed: set = set()  # a nested table's rows are rows of the outer one too
             for row in child.iter(f"{W}tr"):
-                cells, marked, revisions, comments = [], [], [], []
+                cells, marked, noted, revisions, comments, notes = [], [], [], [], [], []
                 for cell in row.findall(f"{W}tc"):
                     reads = [_read_paragraph(p, ranges) for p in cell.iter(f"{W}p")]
                     cells.append(" ".join(read["text"] for read in reads if read["text"]).replace("\n", " "))
                     shown = (read["marked"] or read["text"] for read in reads)
                     marked.append(" ".join(text for text in shown if text).replace("\n", " "))
+                    with_notes = (read["noted"] or read["text"] for read in reads)
+                    noted.append(" ".join(text for text in with_notes if text).replace("\n", " "))
                     for read in reads:
                         revisions += read["revisions"]
                         comments += read["comments"]
+                        notes += read["notes"]
                 yield {
                     "kind": "table_row", "level": None,
                     "text": " | ".join(cells) if any(cells) else "",
                     "marked": " | ".join(marked) if revisions else "",
                     "revisions": revisions, "comments": comments,
+                    "noted": " | ".join(noted) if notes else "", "notes": notes,
                 }
                 for paragraph in row.iter(f"{W}p"):
                     if paragraph in placed:
@@ -400,13 +435,22 @@ def _merge(target: dict, source: dict, before: bool) -> None:
     if source["marked"]:
         own = target["marked"] or target["text"]
         target["marked"] = f"{source['marked']}\n{own}" if before else f"{own}\n{source['marked']}"
-    for name in ("revisions", "comments"):
+    for name in ("revisions", "comments", "notes"):
         target[name] = source[name] + target[name] if before else target[name] + source[name]
 
 
 def _finish(item: dict, comments: dict[str, dict], parents: dict[str, str],
-            anchors: dict[str, dict]) -> None:
-    """Resolve comment ids into threads; drop the annotation keys an item does not need."""
+            anchors: dict[str, dict], note_texts: dict[tuple[str, str], str]) -> None:
+    """Resolve comment ids into threads and note ids into their text; drop the annotation
+    keys an item does not need."""
+    noted, notes = item.pop("noted"), item.pop("notes")
+    if notes:
+        item["notes"] = [
+            {"kind": note["kind"], "number": note["number"], "text": note_texts.get((note["kind"], note["id"]), "")}
+            for note in notes
+        ]
+        if noted:
+            item["noted"] = noted
     threads = []
     for comment_id in item.pop("comments"):
         if comment_id not in comments or parents.get(comment_id) in comments:
@@ -424,6 +468,46 @@ def _finish(item: dict, comments: dict[str, dict], parents: dict[str, str],
         item["marked"] = marked
     else:
         del item["revisions"]
+
+
+def _part_text(root) -> str:
+    """The text of a note, header or footer: its non-empty paragraphs and table rows."""
+    return "\n".join(item["text"] for item in _walk(root, {}, _Ranges()) if item["text"])
+
+
+def _note_texts(archive: zipfile.ZipFile) -> dict[tuple[str, str], str]:
+    """The text of each footnote and endnote, by (kind, id)."""
+    texts = {}
+    for kind, part in NOTE_PARTS.items():
+        data = _read_part(archive, part)
+        if not data:
+            continue
+        for note in ElementTree.fromstring(data).iter(f"{W}{kind}"):
+            if note.get(f"{W}type") in NOTE_SEPARATORS or note.get(f"{W}id") is None:
+                continue
+            texts[(kind, note.get(f"{W}id"))] = _part_text(note)
+    return texts
+
+
+def docx_headers_footers(path: Path) -> dict:
+    """`headers` and `footers`: the text of each page header and footer of the document, once
+    each (a first-page header that repeats the others is not listed again). Empty for a
+    document with none, so a plain document gains no keys."""
+    found: dict[str, list[str]] = {"headers": [], "footers": []}
+    with zipfile.ZipFile(path) as archive:
+        document = _read_part(archive, "word/document.xml")
+        if not document or (b"headerReference" not in document and b"footerReference" not in document):
+            return {}
+        relationships = _relationships(archive, "word/document.xml")
+        root = ElementTree.fromstring(document)
+        for key, tag in (("headers", "headerReference"), ("footers", "footerReference")):
+            for reference in root.iter(f"{W}{tag}"):
+                target = relationships.get(reference.get(f"{R}id") or "", {}).get("target")
+                data = _read_part(archive, target) if target else None
+                text = _part_text(ElementTree.fromstring(data)) if data else ""
+                if text and text not in found[key]:
+                    found[key].append(text)
+    return {key: texts for key, texts in found.items() if texts}
 
 
 def _paragraph_graphics(archive: zipfile.ZipFile, body, document: bytes) -> dict:
@@ -455,7 +539,8 @@ def docx_items(path: Path) -> list[dict]:
     the paragraph that holds it, as a `Chart: title (type)` paragraph and its
     table rows; a SmartArt diagram as a `SmartArt:` paragraph and one a node.
     An item holding comments carries `comments`; one holding tracked changes carries `revisions`
-    and `marked`, its text with the changes written in. Other items carry neither.
+    and `marked`, its text with the changes written in. One citing footnotes or endnotes carries
+    `notes` (kind, number, text) and `noted`, its text with their marks. Other items carry none.
 
     An .odt file is read directly, a .doc file through a copy LibreOffice converts to .docx.
     """
@@ -481,6 +566,7 @@ def docx_items(path: Path) -> list[dict]:
             raise ValueError("Not a Word document: word/document.xml is missing")
         style_levels = _style_levels(_read_part(archive, "word/styles.xml"))
         comments, parents = _comments(archive)
+        note_texts = _note_texts(archive) if b"noteReference" in document else {}
         body = ElementTree.fromstring(document).find(f"{W}body")
         if body is None:
             return []
@@ -496,7 +582,7 @@ def docx_items(path: Path) -> list[dict]:
                 _merge(item, leading, before=True)
                 leading = None
             items.append(item)
-        elif item["revisions"] or item["comments"]:
+        elif item["revisions"] or item["comments"] or item["notes"]:
             if items:
                 _merge(items[-1], item, before=False)
             elif leading is None:
@@ -505,7 +591,7 @@ def docx_items(path: Path) -> list[dict]:
                 _merge(leading, item, before=False)
     for index, item in enumerate(items, 1):
         item["index"] = index
-        _finish(item, comments, parents, ranges.anchors)
+        _finish(item, comments, parents, ranges.anchors, note_texts)
     return items
 
 
@@ -589,15 +675,26 @@ def docx_sections(items: list[dict]) -> list[dict]:
 def docx_render(items: list[dict], show_changes: bool = False) -> str:
     """Plain text for a run of items; headings keep their level as Markdown hashes.
 
-    `show_changes` writes tracked changes in, as {++inserted++} and {--deleted--}.
+    `show_changes` writes tracked changes in, as {++inserted++} and {--deleted--}. A footnote
+    or endnote shows as its mark, `[footnote 1]`, where the text cites it, and after the
+    items, a blank line, then `Footnote 1: its text`, one line a note, in the order cited.
     """
     lines = []
+    notes: dict[tuple[str, int], str] = {}
     for item in items:
-        text = item.get("marked", item["text"]) if show_changes else item["text"]
+        if show_changes and "marked" in item:
+            text = item["marked"]
+        else:
+            text = item.get("noted") or item["text"]
         if item["kind"] == "heading":
             lines.append(f"{'#' * item['level']} {text}")
         else:
             lines.append(text)
+        for note in item.get("notes", []):
+            notes.setdefault((note["kind"], note["number"]), note["text"])
+    if notes:
+        lines.append("")
+        lines.extend(f"{kind.capitalize()} {number}: {text}" for (kind, number), text in notes.items())
     return "\n".join(lines)
 
 

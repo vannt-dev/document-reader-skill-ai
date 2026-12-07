@@ -29,6 +29,16 @@ All notable changes to this project are documented here. The format follows
   `soffice` is looked up only in the absolute folders on PATH and LibreOffice's install folder,
   never in the current folder, and a conversion still running after 180 seconds is stopped
   together with the programs it started.
+- Word footnotes and endnotes are read: the text shows each as a mark where it is cited,
+  `[footnote 1]` or `[endnote 1]`, numbered in the order the body cites them, and lists them
+  after the paragraphs, one line each (`Footnote 1: ...`). Separators and notes deleted with
+  tracking are left out. Page headers and footers are read once each: `read_docx.py` gives
+  `headers` and `footers` in the outline and in a read that starts at the first paragraph, with
+  `footnote_count` and `endnote_count` in the outline. The cache keeps the notes in the
+  section that cites them and the headers and footers in a `headers-and-footers` block, so
+  `query_cache.py` and the requirement lookup find words in them; `search_document.py` finds a
+  paragraph by the words of its notes and reports header and footer matches with `part`. A
+  cache built before needs `build_cache.py --force` to gain them.
 
 ## [1.7.0] - 2026-11-25
 

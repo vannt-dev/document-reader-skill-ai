@@ -62,6 +62,9 @@ Word được đọc như khi đã chấp nhận mọi thay đổi track changes
 và trạng thái đã resolve) cùng các phần chèn, xóa, di chuyển được trả về riêng, mỗi
 mục có tác giả, ngày và số đoạn.
 `read_docx.py --comments --unresolved` chỉ liệt kê các thread comment chưa resolve.
+Footnote và endnote hiện là `[footnote 1]` ở chỗ văn bản dẫn tới và được liệt kê sau các đoạn
+(`Footnote 1: ...`); header và footer trang nằm trong `headers` và `footers` của outline và của
+lần đọc bắt đầu từ đoạn đầu, trong cache là một block riêng.
 
 Biểu đồ được đọc từ dữ liệu file lưu kèm (tiêu đề, series, category và giá trị, thành
 bảng các dòng `cell | cell`), SmartArt được đọc thành chữ, mỗi node một dòng: nằm trong

@@ -108,7 +108,7 @@ def pdf_table_blocks(path: Path) -> list[dict]:
 
 
 def extract_docx(path: Path) -> list[dict]:
-    from doc_text import docx_annotations, docx_items, docx_render, docx_sections
+    from doc_text import docx_annotations, docx_headers_footers, docx_items, docx_render, docx_sections
 
     items = docx_items(path)
     blocks = []
@@ -131,6 +131,16 @@ def extract_docx(path: Path) -> list[dict]:
             },
             "label": title,
             "content": content,
+        })
+    parts = docx_headers_footers(path)
+    if parts:
+        lines = [f"Header: {text}" for text in parts.get("headers", [])]
+        lines += [f"Footer: {text}" for text in parts.get("footers", [])]
+        blocks.append({
+            "block_id": "headers-and-footers",
+            "ref": {"part": "headers and footers"},
+            "label": "Headers and footers",
+            "content": {"text": "\n".join(lines)},
         })
     return blocks
 
