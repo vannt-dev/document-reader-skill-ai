@@ -20,10 +20,15 @@ All notable changes to this project are documented here. The format follows
   (headings, paragraphs, lists, tables; comments, deleted text and footnotes left out), `.ods`
   like a workbook (the values saved with the file) and `.odp` like a deck (titles, text, tables
   and speaker notes). They are indexed, searched and cached like the other documents.
+  A run of spaces is cut at 1,000, and a file whose repeated spaces or table cells would add
+  more than 32 MB of text is refused, so a small file cannot fill the memory.
 - Old binary `.doc`, `.xls` and `.ppt` files are read when LibreOffice is installed: `soffice`
   converts them, headless, to `.docx`, `.xlsx` or `.pptx` in a temporary folder that is removed
   after reading. Without LibreOffice they fail with a message saying to install it or to save
   the file in the newer format; the index and the cache record that error on the file.
+  `soffice` is looked up only in the absolute folders on PATH and LibreOffice's install folder,
+  never in the current folder, and a conversion still running after 180 seconds is stopped
+  together with the programs it started.
 
 ## [1.7.0] - 2026-11-25
 

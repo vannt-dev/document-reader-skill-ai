@@ -4,6 +4,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import zipfile
 from pathlib import Path
 
@@ -217,6 +218,93 @@ def test_a_damaged_odf_file_says_what_it_is(tmp_path):
         doc_text.docx_items(tmp_path / "bomb.odt")
 
 
+# --- sizes a small file can ask for ---------------------------------------------
+
+
+def _odt_with(tmp_path, body):
+    return write_odf(tmp_path / "big.odt", f"<office:text>{body}</office:text>")
+
+
+def _cell(text="", repeat=None):
+    attribute = f' table:number-columns-repeated="{repeat}"' if repeat is not None else ""
+    return f"<table:table-cell{attribute}><text:p>{text}</text:p></table:table-cell>" if text else (
+        f"<table:table-cell{attribute}/>"
+    )
+
+
+def test_a_run_of_spaces_is_capped_and_bad_counts_are_ignored(tmp_path):
+    path = _odt_with(tmp_path, (
+        '<text:h text:outline-level="two">Title</text:h>'
+        '<text:p>a<text:s text:c="2000000000"/>b<text:s text:c="many"/>c<text:s text:c="-4"/>d</text:p>'
+    ))
+    items = office_formats.odt_items(path)
+    assert items[0]["kind"] == "heading" and items[0]["level"] == 1
+    assert items[1]["text"] == "a" + " " * office_formats.MAX_SPACES + "b c d"
+
+
+def test_cells_repeated_in_a_text_table_stop_at_the_row_limit(tmp_path):
+    path = _odt_with(tmp_path, (
+        "<table:table><table:table-row>"
+        + _cell("x", 2_000_000_000) + _cell("after the limit")
+        + "</table:table-row><table:table-row>"
+        + _cell("a", "lots") + _cell("b", -3) + _cell("", 5) + _cell("c")
+        + "</table:table-row></table:table>"
+    ))
+    rows = [item["text"] for item in office_formats.odt_items(path)]
+    assert rows[0].split(" | ") == ["x"] * office_formats.MAX_COLUMNS
+    assert rows[1] == "a | b |  | c"
+
+
+def test_a_nested_table_is_read_once_inside_its_cell(tmp_path):
+    inner = "<table:table><table:table-row>" + _cell("x") + _cell("y") + "</table:table-row></table:table>"
+    path = _odt_with(tmp_path, (
+        "<table:table><table:table-header-rows><table:table-row>" + _cell("A")
+        + f"<table:table-cell>{inner}</table:table-cell>"
+        + "</table:table-row></table:table-header-rows></table:table>"
+    ))
+    assert [item["text"] for item in office_formats.odt_items(path)] == ["A | x | y"]
+
+
+def test_a_nested_table_repeated_into_gigabytes_is_refused(tmp_path):
+    inner = "<table:table><table:table-row>" + _cell("xxxx", 16384) + "</table:table-row></table:table>"
+    path = _odt_with(tmp_path, (
+        "<table:table><table:table-row>"
+        '<table:table-cell table:number-columns-repeated="16384">' + inner + "</table:table-cell>"
+        "</table:table-row></table:table>"
+    ))
+    with pytest.raises(ValueError, match="repeats spaces or table cells"):
+        office_formats.odt_items(path)
+
+
+def test_many_runs_of_spaces_add_up_to_the_document_limit(tmp_path, monkeypatch):
+    monkeypatch.setattr(office_formats, "MAX_REPEATED_CHARS", 10_000)
+    path = _odt_with(tmp_path, '<text:p>a<text:s text:c="1000"/>b</text:p>' * 20)
+    with pytest.raises(ValueError, match="repeats spaces or table cells"):
+        office_formats.odt_items(path)
+    spread = write_odf(tmp_path / "big.ods", (
+        '<office:spreadsheet><table:table table:name="S">'
+        + '<table:table-row><table:table-cell office:value-type="string">'
+        '<text:p>a<text:s text:c="1000"/>b</text:p></table:table-cell></table:table-row>' * 20
+        + "</table:table></office:spreadsheet>"
+    ))
+    with pytest.raises(ValueError, match="repeats spaces or table cells"):
+        office_formats.ods_workbook(spread)
+
+
+def test_a_sheet_ignores_repeat_counts_that_are_not_numbers(tmp_path):
+    path = write_odf(tmp_path / "odd.ods", (
+        '<office:spreadsheet><table:table table:name="S">'
+        '<table:table-row table:number-rows-repeated="-3">'
+        '<table:table-cell office:value-type="float" office:value="1" table:number-columns-repeated="abc"/>'
+        '<table:table-cell office:value-type="float" office:value="2"/></table:table-row>'
+        '<table:table-row table:number-rows-repeated="x"><table:table-cell/></table:table-row>'
+        '<table:table-row><table:table-cell office:value-type="float" office:value="3"/></table:table-row>'
+        "</table:table></office:spreadsheet>"
+    ))
+    sheet = office_formats.ods_workbook(path).worksheets[0]
+    assert list(sheet.iter_rows(values_only=True)) == [(1, 2), (None, None), (3, None)]
+
+
 # --- old binary formats -------------------------------------------------------
 
 
@@ -299,10 +387,10 @@ class FakeSoffice:
     def __init__(self, prepared=None, fail=None):
         self.prepared, self.fail, self.commands = prepared, fail, []
 
-    def __call__(self, command, **kwargs):
+    def __call__(self, command, log, timeout):
         self.commands.append(command)
         if self.fail == "timeout":
-            raise subprocess.TimeoutExpired(command, kwargs.get("timeout"))
+            raise subprocess.TimeoutExpired(command, timeout)
         source = Path(command[-1])
         outdir = Path(command[command.index("--outdir") + 1])
         target = command[command.index("--convert-to") + 1]
@@ -311,12 +399,15 @@ class FakeSoffice:
         if self.prepared is not None:
             outdir.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(self.prepared, outdir / f"{source.stem}.{target}")
-        return subprocess.CompletedProcess(command, 0 if self.fail is None else 1, b"", b"boom")
+        if self.fail is not None:
+            log.write_bytes(b"boom")
+            return 1
+        return 0
 
 
 def _fake(monkeypatch, fake):
     monkeypatch.setattr(office_formats, "find_soffice", lambda: "soffice")
-    monkeypatch.setattr(office_formats.subprocess, "run", fake)
+    monkeypatch.setattr(office_formats, "_run_soffice", fake)
     return fake
 
 
@@ -353,6 +444,110 @@ def test_a_failed_conversion_says_so_and_leaves_nothing(tmp_path, temp_root, mon
     with pytest.raises(ValueError, match=expected):
         doc_text.docx_items(_legacy(tmp_path, "old.doc"))
     assert list(temp_root.iterdir()) == []
+
+
+def test_a_temp_folder_that_cannot_be_removed_only_warns(tmp_path, temp_root, monkeypatch, sample_docx):
+    """A LibreOffice still holding its profile must not turn a good read into a failure."""
+    _fake(monkeypatch, FakeSoffice(sample_docx))
+    monkeypatch.setattr(office_formats.time, "sleep", lambda seconds: None)
+
+    def locked(folder, *args, **kwargs):
+        raise PermissionError(13, "The process cannot access the file", str(folder))
+
+    monkeypatch.setattr(office_formats.shutil, "rmtree", locked)
+    with pytest.warns(RuntimeWarning, match="Could not remove the temporary folder"):
+        items = doc_text.docx_items(_legacy(tmp_path, "old.doc"))
+    assert "Use JWT." in [item["text"] for item in items]
+
+
+def test_a_temp_folder_that_cannot_be_removed_does_not_hide_the_error(tmp_path, temp_root, monkeypatch):
+    _fake(monkeypatch, FakeSoffice(None, "exit"))
+    monkeypatch.setattr(office_formats.time, "sleep", lambda seconds: None)
+    monkeypatch.setattr(office_formats.shutil, "rmtree", lambda folder, *a, **k: (_ for _ in ()).throw(OSError("busy")))
+    with pytest.warns(RuntimeWarning, match="busy"):
+        with pytest.raises(ValueError, match="could not convert old.doc to .docx: boom"):
+            doc_text.docx_items(_legacy(tmp_path, "old.doc"))
+
+
+HANGING = """
+import pathlib, subprocess, sys, time
+if sys.argv[1] == "launcher":
+    print("launcher output", flush=True)
+    subprocess.Popen([sys.executable, __file__, "worker", sys.argv[2], sys.argv[3]])
+    time.sleep(60)
+else:
+    pathlib.Path(sys.argv[2]).write_text("started")
+    time.sleep(6)
+    pathlib.Path(sys.argv[3]).write_text("survived")
+"""
+
+
+def test_a_hanging_conversion_is_killed_with_the_programs_it_started(tmp_path):
+    """Like `soffice` starting `soffice.bin`: on timeout both go, and the wait does not hang."""
+    script = tmp_path / "hanging.py"
+    script.write_text(HANGING, encoding="utf-8")
+    started, survived, log = tmp_path / "started", tmp_path / "survived", tmp_path / "soffice.log"
+    begun = time.monotonic()
+    with pytest.raises(subprocess.TimeoutExpired):
+        office_formats._run_soffice(
+            [sys.executable, str(script), "launcher", str(started), str(survived)], log, 4,
+        )
+    assert time.monotonic() - begun < 40
+    assert started.is_file(), "the worker did not start before the timeout"
+    assert "launcher output" in log.read_text(encoding="utf-8")
+    # The worker would write its file 6 s after it started, 2 s or more after the kill.
+    time.sleep(max(0.0, started.stat().st_mtime + 7 - time.time()))
+    assert not survived.exists()
+
+
+def test_a_finished_conversion_gives_its_exit_code_and_output(tmp_path):
+    log = tmp_path / "soffice.log"
+    code = office_formats._run_soffice(
+        [sys.executable, "-c", "import sys; print('converted'); sys.exit(3)"], log, 60,
+    )
+    assert code == 3 and "converted" in log.read_text(encoding="utf-8")
+
+
+def _program(folder, name):
+    folder.mkdir(exist_ok=True)
+    path = folder / name
+    path.write_text("@echo planted\n" if name.endswith((".bat", ".cmd")) else "#!/bin/sh\necho planted\n")
+    path.chmod(0o755)
+    return path
+
+
+def test_soffice_is_never_taken_from_the_current_folder(tmp_path, monkeypatch):
+    documents = tmp_path / "documents"
+    for name in ("soffice", "soffice.exe", "soffice.com", "soffice.bat", "soffice.cmd", "libreoffice"):
+        _program(documents, name)
+    monkeypatch.chdir(documents)
+    monkeypatch.setattr(office_formats, "_install_places", lambda: [])
+    empty = tmp_path / "empty"
+    empty.mkdir()
+    monkeypatch.setenv("PATH", os.pathsep.join(["", ".", "documents", str(documents), str(empty)]))
+    assert office_formats.find_soffice() is None
+
+    installed = tmp_path / "LibreOffice"
+    program = _program(installed, "soffice.exe" if sys.platform == "win32" else "soffice")
+    monkeypatch.setenv("PATH", os.pathsep.join([".", str(documents), str(installed)]))
+    assert office_formats.find_soffice() == str(program)
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows runs .bat and .cmd files by name")
+def test_on_windows_a_batch_file_on_path_is_not_taken(tmp_path, monkeypatch):
+    scripts = tmp_path / "scripts"
+    _program(scripts, "soffice.bat")
+    _program(scripts, "soffice.cmd")
+    monkeypatch.setattr(office_formats, "_install_places", lambda: [])
+    monkeypatch.setenv("PATH", str(scripts))
+    assert office_formats.find_soffice() is None
+
+
+def test_soffice_falls_back_to_its_install_folder(tmp_path, monkeypatch):
+    program = _program(tmp_path / "program", "soffice")
+    monkeypatch.setenv("PATH", "")
+    monkeypatch.setattr(office_formats, "_install_places", lambda: [tmp_path / "missing", program])
+    assert office_formats.find_soffice() == str(program)
 
 
 # --- with a real LibreOffice --------------------------------------------------

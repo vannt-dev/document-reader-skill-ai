@@ -280,9 +280,10 @@ sách, bảng; bỏ comment, phần đã xóa và footnote), `.ods` như Excel (
 thức cho kết quả lần tính cuối; không đọc biểu đồ), `.odp` như PowerPoint (tiêu đề, chữ, bảng và
 ghi chú diễn giả).
 
-`.doc`, `.xls`, `.ppt` đời cũ cần LibreOffice: skill tìm `soffice` (hoặc `libreoffice`) trên PATH
-hay ở chỗ cài mặc định, chạy ẩn để chuyển file sang `.docx`, `.xlsx`, `.pptx` trong một thư mục
-tạm, đọc rồi xóa thư mục đó. Mỗi lần đọc là một lần chuyển (vài giây). Không có LibreOffice thì
+`.doc`, `.xls`, `.ppt` đời cũ cần LibreOffice: skill tìm `soffice` (hoặc `libreoffice`) trong các
+thư mục tuyệt đối trên PATH hay ở chỗ cài mặc định (không bao giờ lấy ở thư mục hiện tại), chạy ẩn để chuyển file sang `.docx`, `.xlsx`, `.pptx` trong một thư mục
+tạm, đọc rồi xóa thư mục đó. Mỗi lần đọc là một lần chuyển (vài giây); quá 180 giây thì dừng
+LibreOffice cùng các tiến trình nó mở. Không có LibreOffice thì
 lệnh báo lỗi kèm cách xử lý: cài LibreOffice, hoặc mở file bằng Office/LibreOffice và lưu thành
 `.docx`, `.xlsx`, `.pptx`.
 PDF scan không có lớp chữ không đọc được (skill không làm OCR).

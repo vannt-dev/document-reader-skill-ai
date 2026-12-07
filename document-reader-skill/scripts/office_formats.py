@@ -11,10 +11,12 @@ from __future__ import annotations
 
 import os
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
 import time
+import warnings
 import zipfile
 from contextlib import contextmanager
 from pathlib import Path
@@ -36,6 +38,14 @@ MAX_CONTENT_BYTES = 64 * 1024 * 1024
 MAX_ROWS = 1_048_576
 MAX_COLUMNS = 16_384
 MAX_CELLS = 10_000_000
+# A few bytes of XML can ask for a lot of text: `<text:s text:c="2000000000"/>` is two billion
+# spaces, a table cell can repeat across 16,384 columns. One run of spaces is cut at MAX_SPACES,
+# and a document may add at most MAX_REPEATED_CHARS characters by such repeats in all.
+MAX_SPACES = 1000
+MAX_REPEATED_CHARS = 32 * 1024 * 1024
+CELLS = {f"{TABLE}table-cell", f"{TABLE}covered-table-cell"}
+# Elements that group the rows of a table; a row's cells are not looked into (nested tables).
+ROW_GROUPS = {f"{TABLE}table-header-rows", f"{TABLE}table-rows", f"{TABLE}table-row-group"}
 
 # Not text of the document: comments, tracked deletions, footnotes, a table of contents
 # (it repeats the headings), and the titles and descriptions of pictures.
@@ -48,20 +58,45 @@ SKIPPED = {
 # --- LibreOffice conversion --------------------------------------------------
 
 
-def find_soffice() -> str | None:
-    """The LibreOffice program: `soffice` or `libreoffice` on PATH, else its usual install place."""
-    for name in ("soffice", "libreoffice"):
-        found = shutil.which(name)
-        if found:
-            return found
-    places = []
+def _install_places() -> list[Path]:
+    """Where LibreOffice installs itself when it is not on PATH."""
     if sys.platform == "win32":
-        for variable in ("ProgramFiles", "ProgramFiles(x86)"):
-            if os.environ.get(variable):
-                places.append(Path(os.environ[variable]) / "LibreOffice" / "program" / "soffice.exe")
-    elif sys.platform == "darwin":
-        places.append(Path("/Applications/LibreOffice.app/Contents/MacOS/soffice"))
-    return next((str(place) for place in places if place.is_file()), None)
+        return [
+            Path(os.environ[variable]) / "LibreOffice" / "program" / "soffice.exe"
+            for variable in ("ProgramFiles", "ProgramFiles(x86)") if os.environ.get(variable)
+        ]
+    if sys.platform == "darwin":
+        return [Path("/Applications/LibreOffice.app/Contents/MacOS/soffice")]
+    return [Path("/usr/lib/libreoffice/program/soffice"), Path("/opt/libreoffice/program/soffice")]
+
+
+def find_soffice() -> str | None:
+    """The LibreOffice program: `soffice` or `libreoffice` on PATH, else its usual install place.
+
+    Only the absolute folders on PATH are searched, never the current folder: `shutil.which`
+    looks there first on Windows, and a `soffice.bat` placed among the documents would run.
+    On Windows only `.exe` and `.com` programs are taken.
+    """
+    here = Path.cwd().resolve()
+    folders = []
+    for entry in os.environ.get("PATH", "").split(os.pathsep):
+        entry = entry.strip().strip('"')
+        if not entry or not os.path.isabs(entry):
+            continue
+        try:
+            if Path(entry).resolve() == here:
+                continue
+        except OSError:
+            continue
+        folders.append(Path(entry))
+    extensions = (".exe", ".com") if sys.platform == "win32" else ("",)
+    for name in ("soffice", "libreoffice"):
+        for folder in folders:
+            for extension in extensions:
+                candidate = folder / f"{name}{extension}"
+                if candidate.is_file() and os.access(candidate, os.X_OK):
+                    return str(candidate)
+    return next((str(place) for place in _install_places() if place.is_file()), None)
 
 
 def missing_soffice_message(suffix: str) -> str:
@@ -99,15 +134,16 @@ def converted(path: Path):
             soffice, f"-env:UserInstallation={(folder / 'profile').as_uri()}", "--headless",
             "--norestore", "--nolockcheck", "--convert-to", target.lstrip("."), "--outdir", str(output), str(source),
         ]
+        log = folder / "soffice.log"
         try:
-            done = subprocess.run(command, capture_output=True, timeout=CONVERT_TIMEOUT_SECONDS, check=False)
+            _run_soffice(command, log, CONVERT_TIMEOUT_SECONDS)
         except subprocess.TimeoutExpired as exc:
             raise ValueError(
                 f"LibreOffice did not convert {path.name} within {CONVERT_TIMEOUT_SECONDS} seconds"
             ) from exc
         result = output / f"source{target}"
         if not result.is_file():
-            detail = (done.stderr or done.stdout or b"").decode("utf-8", errors="replace").strip()
+            detail = (log.read_bytes() if log.is_file() else b"").decode("utf-8", errors="replace").strip()
             raise ValueError(
                 f"LibreOffice could not convert {path.name} to {target}"
                 + (f": {detail[:300]}" if detail else "")
@@ -118,18 +154,61 @@ def converted(path: Path):
         _remove(folder)
 
 
+def _run_soffice(command: list[str], log: Path, timeout: float) -> int:
+    """Run LibreOffice, its output going to `log`, and return its exit code.
+
+    `soffice` starts `soffice.bin` and may exit before it: when the time is up the whole tree
+    is killed, not only the first program, and nothing waits on a pipe the tree still holds.
+    Raises subprocess.TimeoutExpired after the kill.
+    """
+    group = {} if sys.platform == "win32" else {"start_new_session": True}
+    with open(log, "wb") as output:
+        process = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=output, stderr=subprocess.STDOUT, **group)
+        try:
+            return process.wait(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            _kill_tree(process)
+            raise
+
+
+def _kill_tree(process: subprocess.Popen) -> None:
+    """Kill a program and every program it started, then wait a little for it to end."""
+    if sys.platform == "win32":
+        # By its full path: a bare name is looked up in the current folder first.
+        taskkill = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32" / "taskkill.exe"
+        try:
+            subprocess.run(
+                [str(taskkill), "/F", "/T", "/PID", str(process.pid)], stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=30, check=False,
+            )
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+    else:
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except OSError:
+            pass
+    process.kill()
+    try:
+        process.wait(timeout=10)
+    except subprocess.TimeoutExpired:
+        pass
+
+
 def _remove(folder: Path) -> None:
     """Remove the temporary folder. LibreOffice can hold its profile for a moment after it
-    exits (on Windows the files cannot be deleted then), so try a few times."""
+    exits (on Windows the files cannot be deleted then), so try a few times; if it still
+    cannot be removed, warn and leave it rather than hide the reading's own result or error."""
     for attempt in range(10):
         try:
             shutil.rmtree(folder)
             return
         except FileNotFoundError:
             return
-        except OSError:
+        except OSError as exc:
             if attempt == 9:
-                raise
+                warnings.warn(f"Could not remove the temporary folder {folder}: {exc}", RuntimeWarning, stacklevel=2)
+                return
             time.sleep(0.5)
 
 
@@ -158,7 +237,41 @@ def _content(path: Path, kind: str):
     return body
 
 
-def odf_text(element) -> str:
+class _Budget:
+    """The characters a document may still add by repeating spaces or table cells."""
+
+    def __init__(self):
+        self.left = MAX_REPEATED_CHARS
+
+    def spend(self, count: int) -> None:
+        self.left -= count
+        if self.left < 0:
+            raise ValueError(
+                f"content.xml repeats spaces or table cells into more than {MAX_REPEATED_CHARS:,} "
+                "characters; refusing to read it"
+            )
+
+
+def _count(element, name: str, cap: int) -> int:
+    """A count attribute (a repeat, a number of spaces, a level): 1 when it is missing or not a
+    whole number, and never more than `cap`."""
+    try:
+        value = int(element.get(name) or 1)
+    except ValueError:
+        return 1
+    return max(1, min(value, cap))
+
+
+def _rows(table):
+    """The rows of a table, also those inside header and row groups, not those of a nested table."""
+    for child in table:
+        if child.tag == f"{TABLE}table-row":
+            yield child
+        elif child.tag in ROW_GROUPS:
+            yield from _rows(child)
+
+
+def odf_text(element, budget: _Budget) -> str:
     """The text of a paragraph or heading: spaces, tabs and line breaks as written, without
     comments, deleted text or footnotes."""
     parts: list[str] = []
@@ -168,7 +281,9 @@ def odf_text(element) -> str:
             parts.append(node.text)
         for child in node:
             if child.tag == f"{TEXT}s":
-                parts.append(" " * int(child.get(f"{TEXT}c") or 1))
+                spaces = _count(child, f"{TEXT}c", MAX_SPACES)
+                budget.spend(spaces - 1)
+                parts.append(" " * spaces)
             elif child.tag == f"{TEXT}tab":
                 parts.append("\t")
             elif child.tag == f"{TEXT}line-break":
@@ -182,21 +297,33 @@ def odf_text(element) -> str:
     return "".join(parts).strip()
 
 
-def _cell_text(cell) -> str:
-    return " ".join(text for _, _, text in _blocks(cell)).replace("\n", " ")
+def _cell_text(cell, budget: _Budget) -> str:
+    return " ".join(text for _, _, text in _blocks(cell, budget)).replace("\n", " ")
 
 
-def _table_rows(table) -> list[str]:
-    """A text table's rows as `cell | cell`, without the empty cells that end a row."""
+def _table_rows(table, budget: _Budget) -> list[str]:
+    """A text table's rows as `cell | cell`, without the empty cells that end a row.
+
+    A row repeated (number-rows-repeated) is shown once; a cell repeated across columns is shown
+    as often as it repeats, up to MAX_COLUMNS in a row, its copies counted against `budget`.
+    """
     rows = []
-    for row in table.iter(f"{TABLE}table-row"):
+    for row in _rows(table):
         cells: list[str] = []
+        column = 0
         for cell in row:
-            if cell.tag not in (f"{TABLE}table-cell", f"{TABLE}covered-table-cell"):
+            if cell.tag not in CELLS:
                 continue
-            text = _cell_text(cell)
-            repeat = min(int(cell.get(f"{TABLE}number-columns-repeated") or 1), MAX_COLUMNS)
-            cells.extend([text] * (repeat if text else min(repeat, 1)))
+            if column >= MAX_COLUMNS:
+                break
+            repeat = min(_count(cell, f"{TABLE}number-columns-repeated", MAX_COLUMNS), MAX_COLUMNS - column)
+            column += repeat
+            text = _cell_text(cell, budget)
+            if text:
+                budget.spend((len(text) + 3) * (repeat - 1))
+                cells.extend([text] * repeat)
+            else:
+                cells.append(text)
         while cells and not cells[-1]:
             cells.pop()
         if cells:
@@ -204,24 +331,24 @@ def _table_rows(table) -> list[str]:
     return rows
 
 
-def _blocks(container):
+def _blocks(container, budget: _Budget):
     """(kind, level, text) for the headings, paragraphs and table rows under `container`."""
     for child in container:
         if child.tag == f"{TEXT}h":
-            text = odf_text(child)
+            text = odf_text(child, budget)
             if text:
-                yield "heading", max(1, min(int(child.get(f"{TEXT}outline-level") or 1), 9)), text
+                yield "heading", _count(child, f"{TEXT}outline-level", 9), text
         elif child.tag == f"{TEXT}p":
-            text = odf_text(child)
+            text = odf_text(child, budget)
             if text:
                 yield "paragraph", None, text
         elif child.tag == f"{TABLE}table":
-            for row in _table_rows(child):
+            for row in _table_rows(child, budget):
                 yield "table_row", None, row
         elif child.tag in SKIPPED:
             continue
         else:  # lists, list items, sections and the like hold paragraphs
-            yield from _blocks(child)
+            yield from _blocks(child, budget)
 
 
 def odt_items(path: Path) -> list[dict]:
@@ -235,7 +362,7 @@ def odt_items(path: Path) -> list[dict]:
         raise ValueError("Not an OpenDocument text document: no office:text in content.xml")
     return [
         {"kind": kind, "level": level, "text": value, "index": index}
-        for index, (kind, level, value) in enumerate(_blocks(text), 1)
+        for index, (kind, level, value) in enumerate(_blocks(text, _Budget()), 1)
     ]
 
 
@@ -246,6 +373,7 @@ def odp_slides(path: Path) -> list[dict]:
     if presentation is None:
         raise ValueError("Not an OpenDocument presentation: no office:presentation in content.xml")
     slides = []
+    budget = _Budget()
     for number, page in enumerate(presentation.findall(f"{DRAW}page"), 1):
         title, lines, notes = None, [], []
         for child in page:
@@ -254,9 +382,9 @@ def odp_slides(path: Path) -> list[dict]:
             if child.tag == f"{PRESENTATION}notes":
                 for frame in child.iter(f"{DRAW}frame"):
                     if frame.get(f"{PRESENTATION}class") == "notes":
-                        notes.extend(text for _, _, text in _blocks(frame))
+                        notes.extend(text for _, _, text in _blocks(frame, budget))
                 continue
-            shown = [text for _, _, text in _blocks(child)]
+            shown = [text for _, _, text in _blocks(child, budget)]
             if child.get(f"{PRESENTATION}class") == "title" and title is None and shown:
                 title = " ".join(shown)
             else:
@@ -268,7 +396,7 @@ def odp_slides(path: Path) -> list[dict]:
 # --- OpenDocument spreadsheets -------------------------------------------------
 
 
-def _cell_value(cell):
+def _cell_value(cell, budget: _Budget):
     kind = cell.get(f"{OFFICE}value-type")
     if kind in ("float", "percentage", "currency"):
         raw = cell.get(f"{OFFICE}value")
@@ -283,7 +411,7 @@ def _cell_value(cell):
         return cell.get(f"{OFFICE}time-value")
     if kind == "boolean":
         return cell.get(f"{OFFICE}boolean-value") == "true"
-    text = "\n".join(odf_text(p) for p in cell if p.tag in (f"{TEXT}p", f"{TEXT}h"))
+    text = "\n".join(odf_text(p, budget) for p in cell if p.tag in (f"{TEXT}p", f"{TEXT}h"))
     return text or None
 
 
@@ -333,21 +461,21 @@ class OdsWorkbook:
         pass
 
 
-def _sheet_rows(table) -> dict[int, list]:
+def _sheet_rows(table, budget: _Budget) -> dict[int, list]:
     """Row number -> values. Repeated rows and cells are expanded only when they hold something:
     a sheet often repeats an empty row a million times to fill itself."""
     rows: dict[int, list] = {}
     number = 0
     kept = 0
-    for row in table.iter(f"{TABLE}table-row"):
-        repeat = int(row.get(f"{TABLE}number-rows-repeated") or 1)
+    for row in _rows(table):
+        repeat = _count(row, f"{TABLE}number-rows-repeated", MAX_ROWS)
         values: list = []
         column = 0
         for cell in row:
-            if cell.tag not in (f"{TABLE}table-cell", f"{TABLE}covered-table-cell"):
+            if cell.tag not in CELLS:
                 continue
-            span = int(cell.get(f"{TABLE}number-columns-repeated") or 1)
-            value = _cell_value(cell) if cell.tag == f"{TABLE}table-cell" else None
+            span = _count(cell, f"{TABLE}number-columns-repeated", MAX_COLUMNS)
+            value = _cell_value(cell, budget) if cell.tag == f"{TABLE}table-cell" else None
             if value is not None:
                 span = min(span, MAX_COLUMNS - column)
                 values.extend([None] * (column - len(values)))
@@ -375,8 +503,9 @@ def ods_workbook(path: Path) -> OdsWorkbook:
     spreadsheet = body.find(f"{OFFICE}spreadsheet")
     if spreadsheet is None:
         raise ValueError("Not an OpenDocument spreadsheet: no office:spreadsheet in content.xml")
+    budget = _Budget()
     return OdsWorkbook([
-        OdsSheet(table.get(f"{TABLE}name") or f"Sheet{number}", _sheet_rows(table))
+        OdsSheet(table.get(f"{TABLE}name") or f"Sheet{number}", _sheet_rows(table, budget))
         for number, table in enumerate(spreadsheet.findall(f"{TABLE}table"), 1)
     ])
 
