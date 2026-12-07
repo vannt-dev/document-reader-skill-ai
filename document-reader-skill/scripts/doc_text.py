@@ -367,7 +367,7 @@ def _walk(container, style_levels: dict[str, int], ranges: _Ranges, graphics: di
                 for cell in row.findall(f"{W}tc"):
                     reads = [_read_paragraph(p, ranges) for p in cell.iter(f"{W}p")]
                     cells.append(" ".join(read["text"] for read in reads if read["text"]).replace("\n", " "))
-                    shown = (read["marked"] or read["text"] for read in reads)
+                    shown = (read["marked"] or read["noted"] or read["text"] for read in reads)
                     marked.append(" ".join(text for text in shown if text).replace("\n", " "))
                     with_notes = (read["noted"] or read["text"] for read in reads)
                     noted.append(" ".join(text for text in with_notes if text).replace("\n", " "))
@@ -494,6 +494,8 @@ def docx_headers_footers(path: Path) -> dict:
     each (a first-page header that repeats the others is not listed again). Empty for a
     document with none, so a plain document gains no keys."""
     found: dict[str, list[str]] = {"headers": [], "footers": []}
+    if not zipfile.is_zipfile(path):
+        return {}  # an old .doc read through a converted copy, which keeps none
     with zipfile.ZipFile(path) as archive:
         document = _read_part(archive, "word/document.xml")
         if not document or (b"headerReference" not in document and b"footerReference" not in document):

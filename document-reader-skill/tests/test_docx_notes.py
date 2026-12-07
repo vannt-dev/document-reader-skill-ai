@@ -204,3 +204,22 @@ def test_cache_search_and_requirement_lookup_see_the_notes(tmp_path):
     ]
     cited = requirement_trace.lookup(cache_dir, "REQ-9")
     assert [place["label"] for place in cited["citations"]] == ["Login"]
+
+
+def test_a_changed_row_keeps_the_note_mark_of_another_cell(tmp_path):
+    body = (
+        "<w:tbl><w:tr><w:tc><w:p>"
+        + f'<w:ins w:id="1" w:author="Lan" w:date="2026-11-01T00:00:00Z">{run("Attempts")}</w:ins>'
+        + "</w:p></w:tc><w:tc><w:p>" + run("5") + note_reference("footnote", 2) + "</w:p></w:tc></w:tr></w:tbl>"
+    )
+    path = write_docx(tmp_path / "row.docx", body, parts={
+        "word/footnotes.xml": notes_part("footnote", {2: "Counted per day."}),
+    })
+    items = doc_text.docx_items(path)
+    assert doc_text.docx_render(items, show_changes=True).splitlines()[0] == "{++Attempts++} | 5[footnote 1]"
+
+
+def test_a_file_that_is_not_a_zip_has_no_headers(tmp_path):
+    old = tmp_path / "old.doc"
+    old.write_bytes(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1 old binary Office file")
+    assert doc_text.docx_headers_footers(old) == {}
