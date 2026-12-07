@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-07
+
+Reads OpenDocument files and old Office files, footnotes, headers and footers, and looks up
+requirement IDs.
+
 ### Added
 
 - `query_cache.py --requirement REQ-12` shows where a requirement ID is defined (document,
@@ -230,7 +235,8 @@ First tagged release of the Document Reader skill.
 - Setup scripts for Windows, Linux and macOS that install the skill for Codex,
   Claude Code and Gemini CLI.
 
-[Unreleased]: https://github.com/vannt-dev/document-reader-skill-ai/compare/v1.7.0...HEAD
+[Unreleased]: https://github.com/vannt-dev/document-reader-skill-ai/compare/v1.8.0...HEAD
+[1.8.0]: https://github.com/vannt-dev/document-reader-skill-ai/compare/v1.7.0...v1.8.0
 [1.7.0]: https://github.com/vannt-dev/document-reader-skill-ai/compare/v1.6.0...v1.7.0
 [1.6.0]: https://github.com/vannt-dev/document-reader-skill-ai/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/vannt-dev/document-reader-skill-ai/compare/v1.4.2...v1.5.0
