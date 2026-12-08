@@ -70,8 +70,8 @@ analysis through an API, and cannot touch the file system.
 | CSV | `.csv`, `.tsv` | cell |
 | Markdown | `.md`, `.markdown` | heading and line |
 | PDF | `.pdf`, with tables, and scanned pages through OCR | page |
-| Word | `.docx`, with comments, tracked changes, footnotes, headers and footers, charts and SmartArt | heading and paragraph |
-| PowerPoint | `.pptx`, with charts and SmartArt | slide |
+| Word | `.docx`, with comments, tracked changes, footnotes, headers and footers, charts, SmartArt and the text in pictures | heading and paragraph |
+| PowerPoint | `.pptx`, with charts, SmartArt and the text in pictures | slide |
 | HTML | `.html`, `.htm`, such as Confluence or wiki exports | heading and paragraph |
 | Plain text | `.txt` | line |
 | E-mail | `.eml`, Outlook `.msg` (needs `olefile`), with the list of attachments | line |
@@ -91,6 +91,18 @@ Charts are read from the data the file keeps with them (title, series, categorie
 values, as a table of `cell | cell` rows) and SmartArt as its text, one line a node:
 in a slide's text, after the Word paragraph that holds them, and under each Excel
 sheet's `graphics` in `inspect_excel.py`.
+
+Pictures in Word and PowerPoint files show where they sit, numbered from 1 in the
+document (across the deck for slides): their alt text as `[picture 3: Login form]`, and
+with `--ocr` (`read_docx.py`, `read_pptx.py`, `build_cache.py`) the text Tesseract reads in
+them as `[picture 3 text (OCR): ...]`. Screenshots and scans pasted into a specification
+often hold the requirement itself. Only PNG, JPEG, GIF, BMP and TIFF pictures are read;
+icons under 64 pixels a side and vector drawings (EMF, WMF, SVG) are skipped, and a picture
+used several times, such as a logo, is read once. A Word picture adds no paragraph of its
+own, so paragraph numbers are the same with `--ocr` or without. When Tesseract is not
+installed, `read_docx.py --ocr` and `read_pptx.py --ocr` say so once, with how to install
+it, and read the rest as usual (`ocr_available: false` in the result); `build_cache.py --ocr`
+stops before reading, as it does for PDFs. Pictures in `.odt` and `.odp` files are not read.
 
 An e-mail is read as its From, To, Cc, Date and Subject, then the body (the plain-text
 version when there is one, else the HTML version as text), then its attachments with
@@ -159,7 +171,8 @@ environment in `~/.document-reader/venv`, and install `openpyxl`, `pypdf`,
 
 ### OCR for scanned PDFs and pictures (optional)
 
-Scanned PDF pages and photos have no text layer. To read them with Tesseract:
+Scanned PDF pages, photos and the screenshots inside Word and PowerPoint files have no
+text layer. To read them with Tesseract:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\setup-ocr.ps1

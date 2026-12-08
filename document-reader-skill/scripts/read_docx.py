@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
-"""Read a Word (.docx) outline, heading section, or bounded paragraph range."""
+"""Read a Word (.docx) outline, heading section, or bounded paragraph range.
+
+Pictures show their alt text where they sit; with --ocr, also the text Tesseract reads in them.
+"""
 
 from __future__ import annotations
 
@@ -7,6 +10,7 @@ import argparse
 import sys
 from pathlib import Path
 
+import ocr
 from common import add_output_argument, emit, require_path, suffixes_of
 from doc_text import (
     NO_COMMENT_STATE, docx_annotations, docx_has_comment_state, docx_headers_footers, docx_items, docx_outline,
@@ -34,10 +38,10 @@ def outline(path: Path) -> dict:
 
 
 def _select(
-    path: Path, heading: str | None, start: int | None, end: int | None,
+    path: Path, heading: str | None, start: int | None, end: int | None, pictures=None,
 ) -> tuple[list[dict], dict]:
     """The items of a heading section or paragraph range, and the `source` naming it."""
-    items = docx_items(path)
+    items = docx_items(path, pictures)
     first = max(1, start or 1)
     last = min(len(items), end or len(items))
     selected = None
@@ -64,9 +68,10 @@ def _select(
 
 def read(
     path: Path, heading: str | None, start: int | None, end: int | None, max_chars: int,
-    show_changes: bool = False,
+    show_changes: bool = False, pictures=None,
 ) -> dict:
-    items, source = _select(path, heading, start, end)
+    """`pictures`, an ocr.PictureReader, reads the text in the document's pictures."""
+    items, source = _select(path, heading, start, end, pictures)
     text = docx_render(items, show_changes)
     result = {
         "document": str(path), "type": "docx",
@@ -77,6 +82,8 @@ def read(
     # The page headers and footers come with a read that starts at the top of the document.
     if source["start_paragraph"] == 1:
         result.update(docx_headers_footers(path))
+    if pictures is not None:
+        result["ocr"] = pictures.summary()
     return result
 
 
@@ -115,6 +122,11 @@ def main() -> int:
         "--unresolved", action="store_true",
         help="With --comments: list only the threads that are not resolved",
     )
+    parser.add_argument(
+        "--ocr", action="store_true",
+        help="Also read the text in pictures (screenshots, scans) with Tesseract, when it is installed",
+    )
+    parser.add_argument("--ocr-lang", help="Languages for --ocr, such as vie+eng (default: Vietnamese and English)")
     add_output_argument(parser)
     args = parser.parse_args()
     try:
@@ -134,9 +146,14 @@ def main() -> int:
         elif args.outline_only:
             emit(outline(path), args.output)
         else:
-            emit(read(
+            pictures = ocr.picture_reader(args.ocr_lang) if args.ocr else None
+            result = read(
                 path, args.heading, args.start_paragraph, args.end_paragraph, args.max_chars, args.show_changes,
-            ), args.output)
+                pictures,
+            )
+            if args.ocr and pictures is None:
+                result["ocr_available"] = False
+            emit(result, args.output)
         return 0
     except Exception as exc:
         print(f"error: {exc}", file=sys.stderr)

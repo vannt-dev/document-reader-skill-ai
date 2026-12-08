@@ -13,16 +13,22 @@ Where things are looked for:
   exists, then wherever the program itself looks;
 * the languages to read: `DOCUMENT_READER_OCR_LANG` (for example `vie+eng`),
   else Vietnamese and English, whichever of the two are installed.
+
+`PictureReader` reads the pictures inside a Word or PowerPoint file: only the
+raster ones big enough to hold text, each distinct picture once.
 """
 
 from __future__ import annotations
 
+import hashlib
 import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
+from typing import Callable
 
 INSTALL_HINT = (
     "OCR requires Tesseract: winget install UB-Mannheim.TesseractOCR (Windows), "
@@ -194,3 +200,146 @@ def describe(languages: str, pages: list[int] | None = None) -> dict:
     if pages is not None:
         info["pages"] = pages
     return info
+
+
+# --- pictures inside documents ------------------------------------------------
+
+# The picture formats given to Tesseract, told by their first bytes, not by the
+# name of the part. A vector drawing (EMF, WMF, SVG) is not one of them: it is
+# not made of pixels.
+PICTURE_SIGNATURES = (
+    (b"\x89PNG\r\n\x1a\n", ".png"), (b"\xff\xd8\xff", ".jpg"), (b"GIF87a", ".gif"), (b"GIF89a", ".gif"),
+    (b"BM", ".bmp"), (b"II*\x00", ".tif"), (b"MM\x00*", ".tif"),
+)
+# A picture under this many pixels on both sides is an icon, a bullet or a
+# small logo, and one thinner than MIN_PICTURE_THICKNESS a rule or a border:
+# neither holds text worth the seconds Tesseract takes.
+MIN_PICTURE_SIDE = 64
+MIN_PICTURE_THICKNESS = 8
+
+
+def picture_format(data: bytes) -> str | None:
+    """The suffix of a raster picture's format (".png" ...), None for anything else."""
+    for signature, suffix in PICTURE_SIGNATURES:
+        if data.startswith(signature):
+            return suffix
+    return None
+
+
+def _jpeg_size(data: bytes) -> tuple[int, int] | None:
+    position = 2
+    while position + 9 < len(data):
+        if data[position] != 0xFF:
+            return None
+        marker = data[position + 1]
+        if marker == 0xFF:  # padding before a marker
+            position += 1
+            continue
+        if marker == 0x01 or 0xD0 <= marker <= 0xD8:  # markers without a length
+            position += 2
+            continue
+        # A start-of-frame segment holds the size; C4, C8 and CC are other segments.
+        if 0xC0 <= marker <= 0xCF and marker not in (0xC4, 0xC8, 0xCC):
+            height = int.from_bytes(data[position + 5:position + 7], "big")
+            width = int.from_bytes(data[position + 7:position + 9], "big")
+            return width, height
+        position += 2 + int.from_bytes(data[position + 2:position + 4], "big")
+    return None
+
+
+def picture_size(data: bytes) -> tuple[int, int] | None:
+    """(width, height) in pixels, read from the picture's header; None when unknown (TIFF)."""
+    suffix = picture_format(data)
+    if suffix == ".png" and len(data) >= 24:
+        return int.from_bytes(data[16:20], "big"), int.from_bytes(data[20:24], "big")
+    if suffix == ".gif" and len(data) >= 10:
+        return int.from_bytes(data[6:8], "little"), int.from_bytes(data[8:10], "little")
+    if suffix == ".bmp" and len(data) >= 26:
+        if int.from_bytes(data[14:18], "little") == 12:  # the old OS/2 header
+            return int.from_bytes(data[18:20], "little"), int.from_bytes(data[20:22], "little")
+        width = int.from_bytes(data[18:22], "little", signed=True)
+        height = int.from_bytes(data[22:26], "little", signed=True)
+        return abs(width), abs(height)  # a negative height is a picture stored top down
+    if suffix == ".jpg":
+        return _jpeg_size(data)
+    return None
+
+
+def _too_small(size: tuple[int, int] | None) -> bool:
+    if size is None:
+        return False
+    width, height = size
+    return (width < MIN_PICTURE_SIDE and height < MIN_PICTURE_SIDE) or min(width, height) < MIN_PICTURE_THICKNESS
+
+
+def _warn(message: str) -> None:
+    print(message, file=sys.stderr)
+
+
+class PictureReader:
+    """Reads the text in the pictures of documents, each distinct picture once a run.
+
+    `engine(path, languages)` returns the text of a picture file; Tesseract
+    (`image_text`) unless another is given. A picture that is not a raster
+    format, or is too small to hold text, is skipped; one the engine fails on is
+    reported through `warn` and left unread, so the rest of the document is.
+    """
+
+    def __init__(
+        self, languages: str, engine: Callable[[Path, str], str] | None = None,
+        warn: Callable[[str], None] | None = None,
+    ):
+        self.languages = languages
+        self.engine = engine
+        self.warn = warn or _warn
+        self.read = 0
+        self.skipped = 0
+        self._texts: dict[str, str | None] = {}
+
+    def text(self, data: bytes, name: str = "a picture") -> str | None:
+        """The text read in the picture, "" when it holds none, None when it was not read."""
+        key = hashlib.sha256(data).hexdigest()
+        if key not in self._texts:
+            self._texts[key] = self._recognise(data, name)
+        return self._texts[key]
+
+    def _recognise(self, data: bytes, name: str) -> str | None:
+        suffix = picture_format(data)
+        if suffix is None or _too_small(picture_size(data)):
+            self.skipped += 1
+            return None
+        engine = self.engine or image_text
+        with tempfile.TemporaryDirectory(prefix="document-reader-ocr-") as folder:
+            target = Path(folder) / f"picture{suffix}"
+            target.write_bytes(data)
+            try:
+                text = engine(target, self.languages)
+            except RuntimeError as exc:
+                self.warn(f"warning: the text of {name} was not read: {exc}")
+                return None
+        self.read += 1
+        return clean(text)
+
+    def summary(self) -> dict:
+        """What a result says about how the text of its pictures was read."""
+        info: dict = {}
+        if self.engine is None:
+            try:
+                info["engine"] = engine_version()
+            except RuntimeError:
+                pass
+        info.update(languages=self.languages, pictures_read=self.read, pictures_skipped=self.skipped)
+        return info
+
+
+def picture_reader(requested: str | None = None, warn: Callable[[str], None] | None = None) -> PictureReader | None:
+    """A PictureReader for `--ocr`, or None when Tesseract is not installed.
+
+    A missing program is said once, with how to install it, and is not an
+    error: the document is still read, its pictures by their alt text only. A
+    language asked for that is not installed is an error, as for a PDF.
+    """
+    if not available():
+        (warn or _warn)(f"warning: the text in pictures is not read (alt text still is). {INSTALL_HINT}")
+        return None
+    return PictureReader(resolve_languages(requested), warn=warn)

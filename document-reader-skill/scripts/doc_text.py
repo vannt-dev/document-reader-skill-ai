@@ -13,7 +13,7 @@ import zipfile
 from pathlib import Path
 from xml.etree import ElementTree
 
-from graphics_text import frame_graphics, graphic_lines
+from graphics_text import frame_graphics, graphic_lines, picture_lines
 
 W_URI = b"http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 # "Strict Open XML" documents use a different namespace for the same elements.
@@ -26,6 +26,11 @@ S = "{http://schemas.openxmlformats.org/spreadsheetml/2006/main}"
 A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
 P = "{http://schemas.openxmlformats.org/presentationml/2006/main}"
 R = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
+WP = "{http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing}"
+PIC = "{http://schemas.openxmlformats.org/drawingml/2006/picture}"
+VML = "{urn:schemas-microsoft-com:vml}"
+# Alt text that is only a picture's file name: some tools write that, and it says nothing.
+PICTURE_FILE_NAME = re.compile(r"^[^\\/]*\.(?:png|jpe?g|gif|bmp|tiff?|emf|wmf|svg|webp)$", re.IGNORECASE)
 PACKAGE_RELATIONSHIP = "{http://schemas.openxmlformats.org/package/2006/relationships}Relationship"
 # Strict Open XML names the same elements under purl.oclc.org; map them back so
 # one set of tag names reads both flavours.
@@ -54,6 +59,14 @@ STRICT_NAMESPACES = [
     (
         b"http://purl.oclc.org/ooxml/spreadsheetml/main",
         b"http://schemas.openxmlformats.org/spreadsheetml/2006/main",
+    ),
+    (
+        b"http://purl.oclc.org/ooxml/drawingml/wordprocessingDrawing",
+        b"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing",
+    ),
+    (
+        b"http://purl.oclc.org/ooxml/drawingml/picture",
+        b"http://schemas.openxmlformats.org/drawingml/2006/picture",
     ),
 ]
 TITLE_PLACEHOLDERS = {"title", "ctrTitle"}
@@ -188,6 +201,8 @@ class _Ranges:
         self.located: set[str] = set()
         # Footnotes and endnotes are numbered, each kind from 1, in the order the body cites them.
         self.note_numbers: dict[str, dict[str, int]] = {"footnote": {}, "endnote": {}}
+        # The pictures of the body, by picture element (see _docx_pictures).
+        self.pictures: dict = {}
 
     def note_number(self, kind: str, note_id: str) -> int:
         numbers = self.note_numbers[kind]
@@ -215,11 +230,13 @@ def _read_paragraph(paragraph, ranges: _Ranges) -> dict:
     `marked` is the text with the changes written in as CriticMarkup ({++inserted++},
     {--deleted--}), `revisions` lists the changes, and `comments` holds the ids of the
     comments anchored here. `notes` lists the footnotes and endnotes cited here, and `noted`
-    is the text with their marks, `[footnote 1]`, where the body cites them.
+    is the text with their marks, `[footnote 1]`, where the body cites them. `pictures` lists
+    the pictures here that have alt text or text read with OCR.
     """
     current: list[str] = []
     noted: list[str] = []
     notes: list[dict] = []
+    pictures: list[dict] = []
     segments: list[tuple[dict | None, list[str]]] = []
     revisions: list[dict] = []
     comments: list[str] = []
@@ -284,6 +301,11 @@ def _read_paragraph(paragraph, ranges: _Ranges) -> dict:
                     ranges.open.setdefault(comment_id, ([], []))
             elif tag == f"{W}commentRangeEnd":
                 ranges.close(child.get(f"{W}id") or "")
+            elif child in ranges.pictures:
+                picture = ranges.pictures[child]
+                removed = revision is not None and revision["type"] in REMOVED_REVISIONS
+                if not removed and picture_lines(picture):
+                    pictures.append(picture)
             else:
                 collect(child, revision)
 
@@ -291,7 +313,7 @@ def _read_paragraph(paragraph, ranges: _Ranges) -> dict:
     ranges.text("\n")
     result = {
         "text": "".join(current).strip(), "marked": "", "revisions": [], "comments": comments,
-        "noted": "".join(noted).strip() if notes else "", "notes": notes,
+        "noted": "".join(noted).strip() if notes else "", "notes": notes, "pictures": pictures,
     }
     for entry in revisions:
         text = "".join(entry["parts"])
@@ -345,7 +367,7 @@ def _graphic_items(graphic: dict):
         row = graphic["kind"] == "chart" and position > 0
         yield {
             "kind": "table_row" if row else "paragraph", "level": None, "text": line,
-            "marked": "", "revisions": [], "comments": [], "noted": "", "notes": [],
+            "marked": "", "revisions": [], "comments": [], "noted": "", "notes": [], "pictures": [],
         }
 
 
@@ -363,7 +385,7 @@ def _walk(container, style_levels: dict[str, int], ranges: _Ranges, graphics: di
         elif child.tag == f"{W}tbl":
             placed: set = set()  # a nested table's rows are rows of the outer one too
             for row in child.iter(f"{W}tr"):
-                cells, marked, noted, revisions, comments, notes = [], [], [], [], [], []
+                cells, marked, noted, revisions, comments, notes, pictures = [], [], [], [], [], [], []
                 for cell in row.findall(f"{W}tc"):
                     reads = [_read_paragraph(p, ranges) for p in cell.iter(f"{W}p")]
                     cells.append(" ".join(read["text"] for read in reads if read["text"]).replace("\n", " "))
@@ -375,12 +397,13 @@ def _walk(container, style_levels: dict[str, int], ranges: _Ranges, graphics: di
                         revisions += read["revisions"]
                         comments += read["comments"]
                         notes += read["notes"]
+                        pictures += read["pictures"]
                 yield {
                     "kind": "table_row", "level": None,
                     "text": " | ".join(cells) if any(cells) else "",
                     "marked": " | ".join(marked) if revisions else "",
                     "revisions": revisions, "comments": comments,
-                    "noted": " | ".join(noted) if notes else "", "notes": notes,
+                    "noted": " | ".join(noted) if notes else "", "notes": notes, "pictures": pictures,
                 }
                 for paragraph in row.iter(f"{W}p"):
                     if paragraph in placed:
@@ -435,7 +458,7 @@ def _merge(target: dict, source: dict, before: bool) -> None:
     if source["marked"]:
         own = target["marked"] or target["text"]
         target["marked"] = f"{source['marked']}\n{own}" if before else f"{own}\n{source['marked']}"
-    for name in ("revisions", "comments", "notes"):
+    for name in ("revisions", "comments", "notes", "pictures"):
         target[name] = source[name] + target[name] if before else target[name] + source[name]
 
 
@@ -444,6 +467,9 @@ def _finish(item: dict, comments: dict[str, dict], parents: dict[str, str],
     """Resolve comment ids into threads and note ids into their text; drop the annotation
     keys an item does not need."""
     noted, notes = item.pop("noted"), item.pop("notes")
+    pictures = item.pop("pictures")
+    if pictures:
+        item["pictures"] = pictures
     if notes:
         item["notes"] = [
             {"kind": note["kind"], "number": note["number"], "text": note_texts.get((note["kind"], note["id"]), "")}
@@ -537,7 +563,80 @@ def _paragraph_graphics(archive: zipfile.ZipFile, body, document: bytes) -> dict
     return found
 
 
-def docx_items(path: Path) -> list[dict]:
+def _alt_text(element) -> str:
+    """A picture's description, else its title, on one line; "" when it has neither, or when
+    it is only the name of the picture's file."""
+    if element is None:
+        return ""
+    text = " ".join((element.get("descr") or element.get("title") or "").split())
+    return "" if PICTURE_FILE_NAME.match(text) else text
+
+
+def _read_media(archive: zipfile.ZipFile, name: str) -> bytes | None:
+    """A picture's bytes as stored: not checked or rewritten like an XML part."""
+    try:
+        info = archive.getinfo(name)
+    except KeyError:
+        return None
+    if info.file_size > MAX_DOCX_PART_BYTES:
+        return None  # too large to be worth reading
+    return archive.read(info)
+
+
+def _picture(
+    number: int, alt: str, relationship_id: str | None, relationships: dict[str, dict],
+    archive: zipfile.ZipFile, pictures,
+) -> dict:
+    """A picture's `number`, its `alt` text and, with a picture reader, the `text` read in it."""
+    picture: dict = {"number": number}
+    if alt:
+        picture["alt"] = alt
+    target = relationships.get(relationship_id or "")
+    if pictures is not None and target is not None:
+        data = _read_media(archive, target["target"])
+        if data:
+            text = pictures.text(data, f"picture {number} ({target['target']})")
+            if text:
+                picture["text"] = text
+    return picture
+
+
+def _docx_pictures(archive: zipfile.ZipFile, body, document: bytes, pictures) -> dict:
+    """Every picture of the body by its element, numbered from 1 in document order.
+
+    A picture is a DrawingML `pic:pic`, its alt text on the `wp:docPr` of its drawing, or an
+    older VML `v:imagedata`, its alt text on the shape around it. The copy a drawing keeps for
+    older versions (`mc:Fallback`) is not counted again.
+    """
+    if b"blip" not in document and b"imagedata" not in document:
+        return {}
+    relationships = _relationships(archive, "word/document.xml")
+    found: dict = {}
+
+    def visit(element, alt: str) -> None:
+        for child in element:
+            if child.tag == MC_FALLBACK:
+                continue
+            if child.tag in (f"{WP}inline", f"{WP}anchor"):
+                visit(child, _alt_text(child.find(f"{WP}docPr")))
+            elif child.tag == f"{PIC}pic":
+                blip = child.find(f"{PIC}blipFill/{A}blip")
+                found[child] = _picture(
+                    len(found) + 1, alt or _alt_text(child.find(f"{PIC}nvPicPr/{PIC}cNvPr")),
+                    blip.get(f"{R}embed") if blip is not None else None, relationships, archive, pictures,
+                )
+            elif child.tag == f"{VML}imagedata":
+                own = " ".join((element.get("alt") or "").split())
+                own = "" if PICTURE_FILE_NAME.match(own) else own
+                found[child] = _picture(len(found) + 1, own, child.get(f"{R}id"), relationships, archive, pictures)
+            else:
+                visit(child, alt)
+
+    visit(body, "")
+    return found
+
+
+def docx_items(path: Path, pictures=None) -> list[dict]:
     """Non-empty paragraphs, headings and table rows in document order.
 
     Each item carries a 1-based `index`, which is the citation unit for .docx.
@@ -548,7 +647,13 @@ def docx_items(path: Path) -> list[dict]:
     and `marked`, its text with the changes written in. One citing footnotes or endnotes carries
     `notes` (kind, number, text) and `noted`, its text with their marks. Other items carry none.
 
+    An item holding pictures that have alt text, or text read by `pictures` (an
+    ocr.PictureReader), carries `pictures` (number, alt, text). A picture never makes an item
+    of its own: one alone in its paragraph goes to the item before it, so the paragraph
+    numbers are the same with OCR or without.
+
     An .odt file is read directly, a .doc file through a copy LibreOffice converts to .docx.
+    Their pictures are not read.
     """
     suffix = Path(path).suffix.lower()
     if suffix == ".odt":
@@ -559,7 +664,7 @@ def docx_items(path: Path) -> list[dict]:
         from office_formats import converted
 
         with converted(path) as copy:
-            return docx_items(copy)
+            return docx_items(copy, pictures)
     try:
         archive = zipfile.ZipFile(path)
     except zipfile.BadZipFile as exc:
@@ -577,7 +682,9 @@ def docx_items(path: Path) -> list[dict]:
         if body is None:
             return []
         graphics = _paragraph_graphics(archive, body, document)
+        found_pictures = _docx_pictures(archive, body, document, pictures)
     ranges = _Ranges()
+    ranges.pictures = found_pictures
     items: list[dict] = []
     # A paragraph or row that is empty once the changes are accepted (a deleted one)
     # gets no number; what it holds goes to the item before it, or the first item.
@@ -588,13 +695,16 @@ def docx_items(path: Path) -> list[dict]:
                 _merge(item, leading, before=True)
                 leading = None
             items.append(item)
-        elif item["revisions"] or item["comments"] or item["notes"]:
+        elif item["revisions"] or item["comments"] or item["notes"] or item["pictures"]:
             if items:
                 _merge(items[-1], item, before=False)
             elif leading is None:
                 leading = item
             else:
                 _merge(leading, item, before=False)
+    if not items and leading is not None and leading["pictures"]:
+        # A document of pictures only (pasted scans) keeps them, as one item without text.
+        items.append(leading)
     for index, item in enumerate(items, 1):
         item["index"] = index
         _finish(item, comments, parents, ranges.anchors, note_texts)
@@ -684,6 +794,8 @@ def docx_render(items: list[dict], show_changes: bool = False) -> str:
     `show_changes` writes tracked changes in, as {++inserted++} and {--deleted--}. A footnote
     or endnote shows as its mark, `[footnote 1]`, where the text cites it, and after the
     items, a blank line, then `Footnote 1: its text`, one line a note, in the order cited.
+    A picture follows the item that holds it: `[picture 3: alt text]` and
+    `[picture 3 text (OCR): text]`.
     """
     lines = []
     notes: dict[tuple[str, int], str] = {}
@@ -694,8 +806,10 @@ def docx_render(items: list[dict], show_changes: bool = False) -> str:
             text = item.get("noted") or item["text"]
         if item["kind"] == "heading":
             lines.append(f"{'#' * item['level']} {text}")
-        else:
+        elif text or not item.get("pictures"):
             lines.append(text)
+        for picture in item.get("pictures", []):
+            lines.extend(picture_lines(picture))
         for note in item.get("notes", []):
             notes.setdefault((note["kind"], note["number"]), note["text"])
     if notes:
@@ -749,10 +863,11 @@ def _drawing_paragraphs(container) -> list[str]:
     return paragraphs
 
 
-def _slide_content(root, graphics=None) -> tuple[str | None, list[str]]:
+def _slide_content(root, graphics=None, pictures=None) -> tuple[str | None, list[str]]:
     """A slide's title and its other text, in the order shapes are stored.
 
-    `graphics`, given a graphic frame, returns its charts and SmartArt diagrams.
+    `graphics`, given a graphic frame, returns its charts and SmartArt diagrams;
+    `pictures`, given a picture, returns its lines (see graphics_text.picture_lines).
     """
     title = None
     lines: list[str] = []
@@ -781,6 +896,8 @@ def _slide_content(root, graphics=None) -> tuple[str | None, list[str]]:
                         lines.append(" | ".join(cells))
                 for graphic in graphics(shape) if graphics else ():
                     lines.extend(graphic_lines(graphic))
+            elif shape.tag == f"{P}pic":
+                lines.extend(pictures(shape) if pictures else ())
             elif shape.tag == f"{P}grpSp":
                 visit(shape)
             elif shape.tag == MC_ALTERNATE:
@@ -804,7 +921,7 @@ def _notes_text(root) -> list[str]:
     return lines
 
 
-def pptx_slides(path: Path) -> list[dict]:
+def pptx_slides(path: Path, pictures=None) -> list[dict]:
     """Slides in presentation order.
 
     Each slide carries a 1-based `slide` number (the citation unit for .pptx),
@@ -812,8 +929,12 @@ def pptx_slides(path: Path) -> list[dict]:
     other text with table rows as `cell | cell`, and its speaker `notes`. A chart
     is a `Chart: title (type)` line and its data as rows (categories, then a
     column a series); a SmartArt diagram a `SmartArt:` line and one a node.
+    A picture is numbered from 1 across the deck and shows, where it sits, as
+    `[picture 3: alt text]` and, with `pictures` (an ocr.PictureReader),
+    `[picture 3 text (OCR): text]`.
 
     An .odp file is read directly, a .ppt file through a copy LibreOffice converts to .pptx.
+    Their pictures are not read.
     """
     suffix = Path(path).suffix.lower()
     if suffix == ".odp":
@@ -824,7 +945,7 @@ def pptx_slides(path: Path) -> list[dict]:
         from office_formats import converted
 
         with converted(path) as copy:
-            return pptx_slides(copy)
+            return pptx_slides(copy, pictures)
     try:
         archive = zipfile.ZipFile(path)
     except zipfile.BadZipFile as exc:
@@ -837,6 +958,7 @@ def pptx_slides(path: Path) -> list[dict]:
             raise ValueError("Not a PowerPoint presentation: ppt/presentation.xml is missing")
         relationships = _relationships(archive, "ppt/presentation.xml")
         slides = []
+        numbered = 0
         entries = ElementTree.fromstring(presentation).iter(f"{P}sldId")
         for number, entry in enumerate(entries, 1):
             relationship = relationships.get(entry.get(f"{R}id") or "")
@@ -850,7 +972,16 @@ def pptx_slides(path: Path) -> list[dict]:
             def graphics(frame, linked_parts=linked_parts):
                 return frame_graphics(frame, linked_parts, lambda name: _read_part(archive, name))
 
-            title, lines = _slide_content(ElementTree.fromstring(data), graphics)
+            def picture(shape, linked_parts=linked_parts) -> list[str]:
+                nonlocal numbered
+                numbered += 1
+                blip = shape.find(f"{P}blipFill/{A}blip")
+                return picture_lines(_picture(
+                    numbered, _alt_text(shape.find(f"{P}nvPicPr/{P}cNvPr")),
+                    blip.get(f"{R}embed") if blip is not None else None, linked_parts, archive, pictures,
+                ))
+
+            title, lines = _slide_content(ElementTree.fromstring(data), graphics, picture)
             notes: list[str] = []
             for linked in linked_parts.values():
                 if linked["type"] == "notesSlide":

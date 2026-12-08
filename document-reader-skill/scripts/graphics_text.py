@@ -280,6 +280,16 @@ def graphic_lines(graphic: dict) -> list[str]:
     return lines
 
 
+def picture_lines(picture: dict) -> list[str]:
+    """A picture's alt text and the text read in it with OCR, each marked with the picture's number."""
+    lines = []
+    if picture.get("alt"):
+        lines.append(f"[picture {picture['number']}: {picture['alt']}]")
+    if picture.get("text"):
+        lines.append(f"[picture {picture['number']} text (OCR): {picture['text']}]")
+    return lines
+
+
 def _without_fallback(element) -> Iterator:
     """Every element under `element`, leaving out the legacy copy a drawing may keep (`mc:Fallback`)."""
     for child in element:
