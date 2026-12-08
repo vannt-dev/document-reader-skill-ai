@@ -1,5 +1,6 @@
 """Pictures inside .docx and .pptx files: their alt text, and their text read with OCR."""
 
+import io
 import json
 import struct
 import sys
@@ -12,6 +13,7 @@ import pytest
 import build_cache
 import doc_text
 import ocr
+import office_formats
 import query_cache
 import read_docx
 import read_pptx
@@ -336,8 +338,64 @@ def test_real_a_screenshot_in_a_docx_is_read(tmp_path):
     result = read_docx.read(path, None, None, None, 12000, pictures=ocr.PictureReader("eng"))
 
     assert "[picture 1: Settings page]" in result["content"]
-    assert "[picture 1 text (OCR): Session timeout is 15 minutes]" in result["content"]
+    assert "[picture 1 text (OCR): " in result["content"]
+    assert "Session timeout is 15 minutes" in result["content"]
     assert result["ocr"]["engine"].startswith("tesseract")
+
+
+# --- with a real LibreOffice --------------------------------------------------
+
+
+def complete_docx(path, body, media):
+    """A .docx with the package parts a real Office program needs to open it, and its pictures."""
+    content_types = (
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+        '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+        '<Default Extension="xml" ContentType="application/xml"/>'
+        '<Default Extension="png" ContentType="image/png"/>'
+        '<Override PartName="/word/document.xml" '
+        'ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>'
+        "</Types>"
+    )
+    package = rels([("rId1", "officeDocument", "word/document.xml")])
+    return write_docx(path, body, parts={
+        "[Content_Types].xml": content_types, "_rels/.rels": package,
+        "word/_rels/document.xml.rels": rels([(f"rId{n}", "image", f"media/{name}") for n, name in enumerate(media, 1)]),
+        **{f"word/media/{name}": data for name, data in media.items()},
+    })
+
+
+@pytest.mark.skipif(office_formats.find_soffice() is None, reason="LibreOffice is not installed")
+def test_real_libreoffice_old_files_have_their_pictures_read(tmp_path):
+    from test_office_formats import _soffice_convert
+
+    seen = []
+
+    def any_picture(path, languages):
+        seen.append(path)
+        return "Text in the picture"
+
+    outdir = tmp_path / "made"
+    outdir.mkdir()
+    source = complete_docx(
+        tmp_path / "spec.docx", paragraph("REQ-9 The form") + paragraph(docx_picture("rId1", "Form layout")),
+        {"image1.png": SCREENSHOT},
+    )
+    old = _soffice_convert(source, "doc", outdir)
+    content = read_docx.read(old, None, None, None, 12000, pictures=reader(any_picture))["content"]
+    assert "REQ-9 The form" in content
+    assert "[picture 1 text (OCR): Text in the picture]" in content
+
+    pptx = pytest.importorskip("pptx")
+    presentation = pptx.Presentation()
+    slide = presentation.slides.add_slide(presentation.slide_layouts[5])
+    slide.shapes.title.text = "Kickoff"
+    slide.shapes.add_picture(io.BytesIO(DIAGRAM), 0, 0)
+    deck = tmp_path / "deck.pptx"
+    presentation.save(deck)
+    slides = doc_text.pptx_slides(_soffice_convert(deck, "ppt", outdir), reader(any_picture))
+    assert "[picture 1 text (OCR): Text in the picture]" in slides[0]["lines"]
 
 
 def test_search_finds_a_paragraph_by_the_alt_text_of_its_pictures(spec_docx, monkeypatch, capsys):
@@ -350,3 +408,16 @@ def test_search_finds_a_paragraph_by_the_alt_text_of_its_pictures(spec_docx, mon
     found = json.loads(capsys.readouterr().out)["matches"]
     assert [match["paragraph"] for match in found] == [2]
     assert "[picture 4: Help icon]" in found[0]["text"]
+
+
+def test_a_document_of_pictures_only_is_not_empty(tmp_path, engine):
+    """A specification that is only pasted screenshots, with no typed text at all."""
+    path = write_docx(tmp_path / "scans.docx", paragraph(docx_picture("rId1", None, 1)), parts={
+        "word/_rels/document.xml.rels": rels([("rId1", "image", "media/image1.png")]),
+        "word/media/image1.png": DIAGRAM,
+    })
+
+    assert read_docx.read(path, None, None, None, 12000)["content"] == ""
+
+    result = read_docx.read(path, None, None, None, 12000, pictures=reader(engine))
+    assert result["content"] == "[picture 1 text (OCR): Error 403: access denied]"

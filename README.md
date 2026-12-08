@@ -100,8 +100,9 @@ often hold the requirement itself. Only PNG, JPEG, GIF, BMP and TIFF pictures ar
 icons under 64 pixels a side and vector drawings (EMF, WMF, SVG) are skipped, and a picture
 used several times, such as a logo, is read once. A Word picture adds no paragraph of its
 own, so paragraph numbers are the same with `--ocr` or without. When Tesseract is not
-installed, `--ocr` says so once, with how to install it, and the rest is read as usual
-(`ocr_available: false` in the result). Pictures in `.odt` and `.odp` files are not read.
+installed, `read_docx.py --ocr` and `read_pptx.py --ocr` say so once, with how to install
+it, and read the rest as usual (`ocr_available: false` in the result); `build_cache.py --ocr`
+stops before reading, as it does for PDFs. Pictures in `.odt` and `.odp` files are not read.
 
 An e-mail is read as its From, To, Cc, Date and Subject, then the body (the plain-text
 version when there is one, else the HTML version as text), then its attachments with

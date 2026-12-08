@@ -240,8 +240,9 @@ python scripts/read_pptx.py requirements/kickoff.pptx --slides 3-5 --ocr --ocr-l
 - Chỉ đọc ảnh PNG, JPEG, GIF, BMP, TIFF; bỏ qua icon nhỏ hơn 64 pixel mỗi cạnh và hình
   vector (EMF, WMF, SVG). Một ảnh dùng nhiều lần (logo) chỉ OCR một lần.
 - Ảnh trong Word không tạo đoạn mới, nên số đoạn giữ nguyên dù có `--ocr` hay không.
-- Máy chưa có Tesseract: `--ocr` báo một lần kèm cách cài, phần còn lại vẫn đọc bình
-  thường, kết quả có `ocr_available: false`.
+- Máy chưa có Tesseract: `read_docx.py --ocr` và `read_pptx.py --ocr` báo một lần kèm
+  cách cài, phần còn lại vẫn đọc bình thường, kết quả có `ocr_available: false`;
+  `build_cache.py --ocr` thì dừng trước khi đọc, như với PDF.
 - `build_cache.py --ocr` cũng đọc chữ trong các ảnh này. Ảnh trong `.odt`, `.odp` chưa được đọc.
 
 Biến môi trường (đều không bắt buộc): `DOCUMENT_READER_TESSERACT` (đường dẫn tới

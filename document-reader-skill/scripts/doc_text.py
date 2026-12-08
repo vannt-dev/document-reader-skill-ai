@@ -60,6 +60,14 @@ STRICT_NAMESPACES = [
         b"http://purl.oclc.org/ooxml/spreadsheetml/main",
         b"http://schemas.openxmlformats.org/spreadsheetml/2006/main",
     ),
+    (
+        b"http://purl.oclc.org/ooxml/drawingml/wordprocessingDrawing",
+        b"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing",
+    ),
+    (
+        b"http://purl.oclc.org/ooxml/drawingml/picture",
+        b"http://schemas.openxmlformats.org/drawingml/2006/picture",
+    ),
 ]
 TITLE_PLACEHOLDERS = {"title", "ctrTitle"}
 # A .docx part larger than this is refused rather than inflated into memory.
@@ -694,6 +702,9 @@ def docx_items(path: Path, pictures=None) -> list[dict]:
                 leading = item
             else:
                 _merge(leading, item, before=False)
+    if not items and leading is not None and leading["pictures"]:
+        # A document of pictures only (pasted scans) keeps them, as one item without text.
+        items.append(leading)
     for index, item in enumerate(items, 1):
         item["index"] = index
         _finish(item, comments, parents, ranges.anchors, note_texts)
@@ -795,7 +806,7 @@ def docx_render(items: list[dict], show_changes: bool = False) -> str:
             text = item.get("noted") or item["text"]
         if item["kind"] == "heading":
             lines.append(f"{'#' * item['level']} {text}")
-        else:
+        elif text or not item.get("pictures"):
             lines.append(text)
         for picture in item.get("pictures", []):
             lines.extend(picture_lines(picture))

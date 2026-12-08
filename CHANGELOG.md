@@ -18,10 +18,11 @@ All notable changes to this project are documented here. The format follows
   Only PNG, JPEG, GIF, BMP and TIFF pictures go to Tesseract; icons under 64 pixels a side,
   pictures thinner than 8 pixels and vector drawings (EMF, WMF, SVG) are skipped, and a
   picture used several times is read once a run. A picture Tesseract fails on is reported
-  and left out. Without Tesseract, `--ocr` says so once with how to install it, the result
-  carries `ocr_available: false` and the exit code stays 0. A Word picture adds no paragraph
-  of its own: one alone in its paragraph goes with the paragraph before it, so paragraph
-  numbers do not change. Alt text that is only a file name (`image1.png`) is left out.
+  and left out. Without Tesseract, `read_docx.py --ocr` and `read_pptx.py --ocr` say so once
+  with how to install it, the result carries `ocr_available: false` and the exit code stays
+  0 (`build_cache.py --ocr` still stops before reading). A Word picture adds no paragraph of
+  its own: one alone in its paragraph goes with the paragraph before it, so paragraph
+  numbers do not change; a document of pictures only gets one paragraph for them. Alt text that is only a file name (`image1.png`) is left out.
   `search_document.py` finds a Word paragraph by the alt text of its pictures. A cache built
   before needs `build_cache.py --force` to gain the alt text. Pictures in `.odt` and `.odp`
   files are not read.
