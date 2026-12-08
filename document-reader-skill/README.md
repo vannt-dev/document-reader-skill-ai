@@ -228,6 +228,22 @@ python scripts/read_image.py requirements/man-hinh-dang-nhap.png
 - Ảnh không được index hay cache; `read_image.py` chỉ trả về chữ trong ảnh, không
   mô tả bố cục hay hình vẽ.
 
+Ảnh nằm trong file Word và PowerPoint (ảnh chụp màn hình, bản scan dán vào spec) hiện
+ngay tại chỗ của nó, đánh số từ 1 trong tài liệu (hoặc trong cả bộ slide): alt text là
+`[picture 3: ...]`, và khi thêm `--ocr` thì chữ đọc được là `[picture 3 text (OCR): ...]`:
+
+```bash
+python scripts/read_docx.py requirements/spec.docx --heading "Đăng nhập" --ocr
+python scripts/read_pptx.py requirements/kickoff.pptx --slides 3-5 --ocr --ocr-lang vie+eng
+```
+
+- Chỉ đọc ảnh PNG, JPEG, GIF, BMP, TIFF; bỏ qua icon nhỏ hơn 64 pixel mỗi cạnh và hình
+  vector (EMF, WMF, SVG). Một ảnh dùng nhiều lần (logo) chỉ OCR một lần.
+- Ảnh trong Word không tạo đoạn mới, nên số đoạn giữ nguyên dù có `--ocr` hay không.
+- Máy chưa có Tesseract: `--ocr` báo một lần kèm cách cài, phần còn lại vẫn đọc bình
+  thường, kết quả có `ocr_available: false`.
+- `build_cache.py --ocr` cũng đọc chữ trong các ảnh này. Ảnh trong `.odt`, `.odp` chưa được đọc.
+
 Biến môi trường (đều không bắt buộc): `DOCUMENT_READER_TESSERACT` (đường dẫn tới
 chương trình `tesseract`), `DOCUMENT_READER_TESSDATA` (thư mục dữ liệu ngôn ngữ; mặc
 định là `~/.document-reader/tessdata` nếu có), `DOCUMENT_READER_OCR_LANG` (ngôn ngữ

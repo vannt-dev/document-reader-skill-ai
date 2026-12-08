@@ -208,6 +208,7 @@ tài liệu trong `manifest.json` (chậm hơn).
 | Đọc chữ trong một ảnh (cần Tesseract) | `read_image.py requirements/man-hinh-dang-nhap.png` |
 | Outline Word | `read_docx.py requirements/spec.docx --outline-only` |
 | Đọc một mục Word | `read_docx.py requirements/spec.docx --heading "Authentication"` |
+| Đọc cả chữ trong ảnh của Word/PowerPoint (cần Tesseract) | `read_docx.py requirements/spec.docx --heading "Authentication" --ocr` |
 | Đọc một mục Word, ghi track changes vào nội dung (`{++chèn++}`, `{--xóa--}`) | `read_docx.py requirements/spec.docx --heading "Authentication" --show-changes` |
 | Liệt kê comment Word chưa resolve (kèm số thread còn mở) | `read_docx.py requirements/spec.docx --comments --unresolved` |
 | Outline PowerPoint (tiêu đề từng slide) | `read_pptx.py requirements/kickoff.pptx --outline-only` |

@@ -6,6 +6,26 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Pictures in Word (`.docx`, and `.doc` through LibreOffice) and PowerPoint (`.pptx`, `.ppt`)
+  files show where they sit, numbered from 1 in the document or the deck: their alt text as
+  `[picture 3: Login form]`, and with `--ocr` the text Tesseract reads in them as
+  `[picture 3 text (OCR): ...]`. `read_docx.py` and `read_pptx.py` gain `--ocr` and
+  `--ocr-lang` (Vietnamese and English by default, as for PDF pages), with an `ocr` object in
+  the result (engine, languages, `pictures_read`, `pictures_skipped`); `build_cache.py --ocr`
+  now reads these pictures too, and reads again a Word or PowerPoint file cached without it.
+  Only PNG, JPEG, GIF, BMP and TIFF pictures go to Tesseract; icons under 64 pixels a side,
+  pictures thinner than 8 pixels and vector drawings (EMF, WMF, SVG) are skipped, and a
+  picture used several times is read once a run. A picture Tesseract fails on is reported
+  and left out. Without Tesseract, `--ocr` says so once with how to install it, the result
+  carries `ocr_available: false` and the exit code stays 0. A Word picture adds no paragraph
+  of its own: one alone in its paragraph goes with the paragraph before it, so paragraph
+  numbers do not change. Alt text that is only a file name (`image1.png`) is left out.
+  `search_document.py` finds a Word paragraph by the alt text of its pictures. A cache built
+  before needs `build_cache.py --force` to gain the alt text. Pictures in `.odt` and `.odp`
+  files are not read.
+
 ## [1.8.0] - 2026-12-07
 
 Reads OpenDocument files and old Office files, footnotes, headers and footers, and looks up

@@ -45,7 +45,8 @@ Project code changes + tests
 
 Định dạng đọc được: Excel (`.xlsx`, `.xlsm`, kể cả biểu đồ và SmartArt), CSV (`.csv`, `.tsv`), Markdown,
 PDF (kể cả bảng, và trang scan qua OCR), Word (`.docx`, kể cả comment, track
-changes, biểu đồ và SmartArt), PowerPoint (`.pptx`, kể cả biểu đồ và SmartArt),
+changes, biểu đồ, SmartArt và chữ trong ảnh qua OCR), PowerPoint (`.pptx`, kể cả biểu đồ,
+SmartArt và chữ trong ảnh qua OCR),
 HTML (`.html`, `.htm`, ví dụ bản export Confluence/wiki), text (`.txt`), e-mail
 (`.eml`, `.msg` của Outlook), OpenDocument (`.odt`, `.ods`, `.odp`, đọc bằng Python thuần)
 và Office đời cũ (`.doc`, `.xls`, `.ppt`, cần cài LibreOffice: skill gọi `soffice` chạy ẩn để
@@ -122,7 +123,7 @@ Hai bootstrap dùng `uv` để tự cài Python 3.12, tạo venv trung lập t�
 
 ### OCR cho PDF scan và ảnh (tùy chọn)
 
-Trang PDF scan và ảnh chụp không có lớp chữ. Để skill đọc được chúng bằng
+Trang PDF scan, ảnh chụp và ảnh chụp màn hình dán trong Word, PowerPoint không có lớp chữ. Để skill đọc được chúng bằng
 Tesseract:
 
 ```powershell

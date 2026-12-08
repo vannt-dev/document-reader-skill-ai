@@ -16,6 +16,9 @@ from cache_common import (
 from common import add_output_argument, emit, json_value
 import cache_config
 
+# The document types `--ocr` reads more of: scanned PDF pages, pictures in Word and PowerPoint files.
+OCR_TYPES = {"pdf", "docx", "pptx"}
+
 
 def extract_markdown(path: Path) -> list[dict]:
     lines = path.read_text(encoding="utf-8-sig").splitlines()
@@ -107,10 +110,10 @@ def pdf_table_blocks(path: Path) -> list[dict]:
     return blocks
 
 
-def extract_docx(path: Path) -> list[dict]:
+def extract_docx(path: Path, pictures=None) -> list[dict]:
     from doc_text import docx_annotations, docx_headers_footers, docx_items, docx_render, docx_sections
 
-    items = docx_items(path)
+    items = docx_items(path, pictures)
     blocks = []
     for section in docx_sections(items):
         title = section["title"] or "(preamble)"
@@ -189,11 +192,11 @@ def extract_text(path: Path, window: int) -> list[dict]:
     return blocks
 
 
-def extract_pptx(path: Path) -> list[dict]:
+def extract_pptx(path: Path, pictures=None) -> list[dict]:
     from doc_text import pptx_render, pptx_slides
 
     blocks = []
-    for slide in pptx_slides(path):
+    for slide in pptx_slides(path, pictures):
         text = pptx_render(slide)
         if not text:
             continue
@@ -306,16 +309,19 @@ def extract_email(path: Path, window: int, attachments: bool = False) -> tuple[l
     return blocks, not_read
 
 
-def extract_blocks(source: Path, doc_type: str, window: int, ocr_languages: str | None = None) -> list[dict]:
-    """The cache blocks of one document of a known type."""
+def extract_blocks(
+    source: Path, doc_type: str, window: int, ocr_languages: str | None = None, pictures=None,
+) -> list[dict]:
+    """The cache blocks of one document of a known type; `pictures`, an ocr.PictureReader,
+    reads the text in the pictures of a Word or PowerPoint file."""
     if doc_type == "markdown":
         return extract_markdown(source)
     if doc_type == "pdf":
         return extract_pdf(source, ocr_languages)
     if doc_type == "docx":
-        return extract_docx(source)
+        return extract_docx(source, pictures)
     if doc_type == "pptx":
-        return extract_pptx(source)
+        return extract_pptx(source, pictures)
     if doc_type == "csv":
         return extract_csv(source, window)
     if doc_type == "html":
@@ -359,9 +365,10 @@ def build(
 ) -> dict:
     """Write one cache file per document of the manifest, and the index of them.
 
-    `ocr_languages` turns OCR on for PDF pages without a text layer. A PDF
-    cached earlier without it is read again, since its cache may be missing
-    exactly those pages.
+    `ocr_languages` turns OCR on for PDF pages without a text layer and for the
+    pictures in Word and PowerPoint files, each distinct picture read once a
+    build. Such a file cached earlier without it is read again, since its cache
+    may be missing exactly that text.
 
     When a document's hash changed, its new cache file carries a `changes`
     report against the version cached before (see cache_changes.py);
@@ -376,6 +383,11 @@ def build(
     cache_subdir.mkdir(parents=True, exist_ok=True)
     documents = []
     used_doc_ids: set[str] = set()
+    pictures = None
+    if ocr_languages:
+        import ocr
+
+        pictures = ocr.PictureReader(ocr_languages)
     for entry in manifest.get("documents", []):
         rel = entry["path"]
         doc_id = unique_doc_id(doc_id_for(rel), used_doc_ids)
@@ -390,7 +402,7 @@ def build(
             except (json.JSONDecodeError, OSError):
                 existing = None  # unreadable: rebuild it, with nothing to compare against
         if not force and existing is not None:
-            wants_ocr = bool(ocr_languages) and doc_type == "pdf" and "ocr" not in existing
+            wants_ocr = bool(ocr_languages) and doc_type in OCR_TYPES and "ocr" not in existing
             wants_attachments = email_attachments and doc_type == "email" and "email_attachments" not in existing
             if existing.get("sha256") == sha256 and not (wants_ocr or wants_attachments):
                 documents.append(_index_entry(existing))
@@ -399,9 +411,9 @@ def build(
         cache_payload = {"doc_id": doc_id, "path": rel, "sha256": sha256, "type": doc_type}
         try:
             source = root / rel
-            if doc_type == "pdf" and ocr_languages:
-                # Recorded even when no page needed it: it is what says this
-                # file has already been through OCR.
+            if doc_type in OCR_TYPES and ocr_languages:
+                # Recorded even when no page or picture needed it: it is what
+                # says this file has already been through OCR.
                 cache_payload["ocr"] = {"languages": ocr_languages}
             if doc_type == "email":
                 cache_payload["blocks"], not_read = extract_email(source, window, email_attachments)
@@ -409,7 +421,7 @@ def build(
                     # Like `ocr`, it says this message's attachments have been read.
                     cache_payload["email_attachments"] = {"not_read": not_read}
             else:
-                cache_payload["blocks"] = extract_blocks(source, doc_type, window, ocr_languages)
+                cache_payload["blocks"] = extract_blocks(source, doc_type, window, ocr_languages, pictures)
         except Exception as exc:  # noqa: BLE001 - record, do not abort the whole build
             cache_payload["blocks"] = []
             cache_payload["error"] = str(exc)
@@ -485,7 +497,10 @@ def main() -> int:
     parser.add_argument("--cache-dir", default=".document-reader")
     parser.add_argument("--max-block-rows", type=int, default=500)
     parser.add_argument("--force", action="store_true")
-    parser.add_argument("--ocr", action="store_true", help="Read PDF pages that have no text layer with Tesseract")
+    parser.add_argument(
+        "--ocr", action="store_true",
+        help="Read PDF pages that have no text layer, and the pictures in Word and PowerPoint files, with Tesseract",
+    )
     parser.add_argument("--ocr-lang", help="Languages for --ocr, such as vie+eng (default: Vietnamese and English)")
     parser.add_argument(
         "--email-attachments", action="store_true",

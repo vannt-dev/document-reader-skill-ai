@@ -66,14 +66,17 @@ def main() -> int:
             kind = "pdf"
         elif DOCUMENT_TYPES[path.suffix.lower()] in {"docx", "html"}:
             from doc_text import docx_items, docx_render
+            from graphics_text import picture_lines
             from html_text import html_items
 
             kind = DOCUMENT_TYPES[path.suffix.lower()]
             items = docx_items(path) if kind == "docx" else html_items(path)
-            # A paragraph is found by its own words or by those of the notes it cites.
+            # A paragraph is found by its own words, those of the notes it cites
+            # or the alt text of its pictures.
             hits = [
                 item["index"] for item in items
                 if find(item["text"]) or any(find(note["text"]) for note in item.get("notes", []))
+                or any(find(line) for picture in item.get("pictures", []) for line in picture_lines(picture))
             ]
             truncated = len(hits) > args.max_results
             for index in hits[:args.max_results]:
