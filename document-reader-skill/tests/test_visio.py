@@ -287,6 +287,22 @@ def test_damaged_masters_and_a_damaged_part_are_warnings(tmp_path):
     assert "damaged" in document["pages"][1]["warning"]
 
 
+def test_pages_pointing_at_one_part_are_read_once(tmp_path):
+    path = write_vsdx(tmp_path / "shared.vsdx", [("One", page_xml([shape(1, "A", 1, 1)]))])
+    with zipfile.ZipFile(path) as archive:
+        parts = {info.filename: archive.read(info) for info in archive.infolist()}
+    entry = '<Page ID="{0}" Name="Copy {0}"><Rel r:id="rId1"/></Page>'
+    parts["visio/pages/pages.xml"] = parts["visio/pages/pages.xml"].replace(
+        b"</Pages>", "".join(entry.format(number) for number in range(1, 4)).encode() + b"</Pages>"
+    )
+    with zipfile.ZipFile(path, "w") as archive:
+        for name, data in parts.items():
+            archive.writestr(name, data)
+    document = visio_text.visio_document(path)
+    assert [len(page["shapes"]) for page in document["pages"]] == [1, 0, 0, 0]
+    assert len(document["warnings"]) == 3 and "earlier page" in document["warnings"][0]
+
+
 def test_a_background_page_is_marked(tmp_path):
     path = write_vsdx(tmp_path / "b.vsdx", [("Front", page_xml([shape(1, "A", 1, 1)])),
                                              ("Frame", page_xml([shape(1, "Logo", 1, 1)]), True)])

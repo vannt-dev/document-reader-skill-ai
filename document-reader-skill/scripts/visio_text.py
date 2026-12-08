@@ -406,6 +406,7 @@ def _vsdx_document(path: Path) -> dict:
         if len(listed) > MAX_PAGES:
             warnings.append(f"Only the first {MAX_PAGES} of {len(listed)} pages were read")
         pages = []
+        used: set[str] = set()
         for number, element in enumerate(listed[:MAX_PAGES], 1):
             name = element.get("Name") or element.get("NameU") or f"Page-{number}"
             page = {
@@ -416,9 +417,14 @@ def _vsdx_document(path: Path) -> dict:
             relation = element.find(f"{V}Rel")
             target = targets.get(relation.get(f"{R}id")) if relation is not None else None
             try:
+                # Visio gives every page a part of its own; pages pointing at one part would
+                # make the reader build the same shapes again and again.
+                if target in used:
+                    raise ValueError("its part is the one of an earlier page")
                 contents = parts.xml(target) if target else None
                 if contents is None:
                     raise ValueError("its part is missing")
+                used.add(target)
                 page.update(_visio_page(contents, masters, warnings, label))
             except ValueError as exc:
                 page["warning"] = f"{label} could not be read: {exc}"
