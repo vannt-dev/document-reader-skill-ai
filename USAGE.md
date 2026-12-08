@@ -72,7 +72,7 @@ Gemini CLI:  ~/.gemini/skills/document-reader
 
 ## 2. Dùng hằng ngày — cách đơn giản (để agent tự làm)
 
-1. Đặt tài liệu `.xlsx` / `.xlsm` / `.csv` / `.tsv` / `.md` / `.markdown` / `.pdf` / `.docx` / `.pptx` / `.html` / `.htm` / `.txt` / `.eml` / `.msg` vào `requirements/`.
+1. Đặt tài liệu `.xlsx` / `.xlsm` / `.csv` / `.tsv` / `.md` / `.markdown` / `.pdf` / `.docx` / `.pptx` / `.html` / `.htm` / `.txt` / `.eml` / `.msg` / `.vsdx` vào `requirements/`.
 2. Mở coding agent **tại thư mục project**.
 3. Gõ:
 
@@ -223,6 +223,8 @@ tài liệu trong `manifest.json` (chậm hơn).
 | Đọc e-mail (`.eml`, `.msg` của Outlook cần `olefile`) | `read_email.py requirements/chot-yeu-cau.msg` |
 | Đọc e-mail kèm các file đính kèm là tài liệu skill đọc được | `read_email.py requirements/chot-yeu-cau.eml --attachments` |
 | Đưa file đính kèm của e-mail vào cache | `build_cache.py --manifest .document-reader/manifest.json --email-attachments` |
+| Outline Visio (tên trang, số shape và connector mỗi trang) | `read_visio.py requirements/luong-dang-nhap.vsdx --outline-only` |
+| Đọc vài trang Visio: shape, shape data, cạnh `"A" -> "B" (nhãn)`, comment | `read_visio.py requirements/luong-dang-nhap.vsdx --pages 1-2` |
 
 ---
 
@@ -272,6 +274,9 @@ Hai tầng lưu trữ:
 - `.odt`, `.ods`, `.odp` đọc bằng Python thuần. `.doc`, `.xls`, `.ppt` đời cũ cần LibreOffice (`soffice`):
   file được chuyển sang `.docx`/`.xlsx`/`.pptx` trong thư mục tạm, đọc xong thì xóa. Không có
   LibreOffice thì lệnh báo lỗi; khi đó cài LibreOffice hoặc lưu file sang định dạng mới.
+- Visio `.vsdx`/`.vsdm` đọc bằng Python thuần, macro không chạy, link không mở. `.vsd` đời cũ
+  cần LibreOffice và chỉ cho chữ của từng trang (không có connector, shape data, link, comment);
+  cần đủ thì mở bằng Visio và lưu thành `.vsdx`. Trang hỏng được báo trong `warnings`.
 - PDF scan (chỉ có ảnh, không có lớp chữ) không đọc được: skill không làm OCR và sẽ báo các trang không có chữ.
 - PDF hoặc Word đặt mật khẩu không đọc được; cần gỡ mật khẩu trước.
 - Word: nội dung là bản đã chấp nhận mọi track changes. Comment và thay đổi chưa chấp nhận
@@ -296,6 +301,7 @@ Hai tầng lưu trữ:
 | Kết quả query gắn `stale` | Tài liệu gốc đã đổi. Chạy lại `build_cache.py` để cập nhật. |
 | Test/kết quả mâu thuẫn với source code | Bytecode `__pycache__` cũ. Xoá `__pycache__/` rồi chạy lại (với pytest: `-B -p no:cacheprovider`). |
 | `Reading an old .xls file needs LibreOffice` (tương tự `.doc`, `.ppt`) | Cài LibreOffice (https://www.libreoffice.org) để có `soffice`, hoặc mở file bằng Office/LibreOffice và Save As `.xlsx` (`.docx`, `.pptx`). |
+| `Reading an old .vsd file needs LibreOffice` | Cài LibreOffice (kèm Draw) để có `soffice`, hoặc mở file bằng Visio và Save As `.vsdx`. |
 | `LibreOffice could not convert ...` | File hỏng hoặc có mật khẩu. Mở bằng Office/LibreOffice và lưu lại thành `.docx`/`.xlsx`/`.pptx`. |
 | `PDF reading requires pypdf` | Cài vào venv: `uv pip install --python <venv-python> pypdf`, hoặc chạy lại setup với `/install-deps`. |
 | `Outlook .msg reading requires olefile` | Cài vào venv: `uv pip install --python <venv-python> olefile`. Không có gói này thì `.eml` và các định dạng khác vẫn đọc được. |

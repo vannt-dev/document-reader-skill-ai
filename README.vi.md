@@ -50,7 +50,15 @@ SmartArt và chữ trong ảnh qua OCR),
 HTML (`.html`, `.htm`, ví dụ bản export Confluence/wiki), text (`.txt`), e-mail
 (`.eml`, `.msg` của Outlook), OpenDocument (`.odt`, `.ods`, `.odp`, đọc bằng Python thuần)
 và Office đời cũ (`.doc`, `.xls`, `.ppt`, cần cài LibreOffice: skill gọi `soffice` chạy ẩn để
-chuyển sang `.docx`, `.xlsx`, `.pptx` trong thư mục tạm rồi xóa ngay sau khi đọc).
+chuyển sang `.docx`, `.xlsx`, `.pptx` trong thư mục tạm rồi xóa ngay sau khi đọc), và Visio
+(`.vsdx`, `.vsdm`, đọc bằng Python thuần; `.vsd` đời cũ qua LibreOffice, chỉ có chữ).
+
+Visio (`read_visio.py`) được đọc theo từng trang để flowchart hay sơ đồ kiến trúc thành chữ:
+chữ của từng shape theo thứ tự đọc (trên xuống, trái sang; shape trong group thụt vào dưới
+group), tên master hoặc tên shape (`[Decision]`), shape data (`Owner: Lan`) và link, rồi các
+connector thành cạnh `"Start" -> "Valid password?"` với chữ trên connector làm nhãn (`(yes)`),
+rồi comment của trang. Mã yêu cầu mở đầu chữ của một shape được `query_cache.py --requirement`
+tìm thấy. Trang hỏng được báo trong `warnings`, các trang khác vẫn đọc bình thường.
 
 E-mail được đọc thành From, To, Cc, Date, Subject, rồi nội dung (bản text khi có, nếu
 không thì bản HTML chuyển thành chữ), rồi danh sách file đính kèm (tên, loại, kích

@@ -96,6 +96,10 @@ DOCUMENT_TYPES = {
     ".htm": "html",
     ".eml": "email",
     ".msg": "email",
+    # Visio drawings; an old .vsd is read through LibreOffice.
+    ".vsdx": "visio",
+    ".vsdm": "visio",
+    ".vsd": "visio",
 }
 
 

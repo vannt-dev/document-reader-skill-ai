@@ -26,6 +26,21 @@ All notable changes to this project are documented here. The format follows
   `search_document.py` finds a Word paragraph by the alt text of its pictures. A cache built
   before needs `build_cache.py --force` to gain the alt text. Pictures in `.odt` and `.odp`
   files are not read.
+- Visio drawings (`.vsdx`, `.vsdm`) are read, page by page, with the standard library: the new
+  `read_visio.py` (`--outline-only`, `--pages 2-3`, `--max-chars`) gives each page's shapes in
+  reading order (top to bottom, then left to right; a group's shapes indented under it) with
+  their master or given name (`Valid password? [Decision]`), shape data (`Owner: Lan`, labels
+  and values inherited from the master too) and links, then the connectors as edges,
+  `"Start" -> "Valid password?" (yes)`, from the shape glued to the connector's begin to the
+  one glued to its end, then the page's comments. Visio files are indexed (type `visio`),
+  cached one block a page (`page-2`, with `ref.page` and `ref.name`), found by
+  `search_document.py` (page, name and line) and by `query_cache.py --requirement`: an ID that
+  opens a shape's text defines it, an edge naming it cites it. A damaged page is reported in
+  `warnings` (also in the cache file) and the other pages are still read; parts over 64 MB,
+  DTDs, more than 1,000 pages, 20,000 shapes a page or groups nested over 32 deep are refused
+  or cut with a warning. An old `.vsd` file is converted by LibreOffice when it is installed
+  and gives only its pages' text, with a warning saying so; without LibreOffice the error says
+  to install it or save the file as `.vsdx`.
 
 ## [1.8.0] - 2026-12-07
 

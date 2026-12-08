@@ -28,8 +28,13 @@
     "doc_id": { "type": "string" },
     "path": { "type": "string" },
     "sha256": { "type": "string" },
-    "type": { "enum": ["excel", "markdown", "pdf", "docx", "pptx", "csv", "html", "text", "email", "unknown"] },
+    "type": { "enum": ["excel", "markdown", "pdf", "docx", "pptx", "csv", "html", "text", "email", "visio", "unknown"] },
     "error": { "type": "string" },
+    "warnings": {
+      "type": "array",
+      "description": "What could not be read of a document otherwise read, such as a damaged page of a Visio drawing.",
+      "items": { "type": "string" }
+    },
     "ocr": {
       "type": "object",
       "description": "Present when the PDF was cached with OCR on; pages read that way carry ref.ocr.",

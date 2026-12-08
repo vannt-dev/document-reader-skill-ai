@@ -1,4 +1,4 @@
-"""OpenDocument (.odt, .ods, .odp) and old binary Office (.doc, .xls, .ppt) documents.
+"""OpenDocument (.odt, .ods, .odp) and old binary Office (.doc, .xls, .ppt, .vsd) documents.
 
 OpenDocument files are zip archives of XML and are read here with the standard library, into
 the same shapes as their Office Open XML counterparts: Word-like items for .odt, slides for
@@ -32,6 +32,8 @@ STYLE = "{urn:oasis:names:tc:opendocument:xmlns:style:1.0}"
 
 # What an old binary file is converted to, and its OpenDocument sibling, for messages.
 LEGACY_TARGETS = {".doc": (".docx", ".odt"), ".xls": (".xlsx", ".ods"), ".ppt": (".pptx", ".odp")}
+# LibreOffice reads old Visio files but cannot write .vsdx: they become OpenDocument drawings.
+CONVERTED_TO = {".vsd": ".odg"}
 SPREADSHEET_SUFFIXES = {".xlsx", ".xlsm", ".ods", ".xls"}
 CONVERT_TIMEOUT_SECONDS = 180
 MAX_CONTENT_BYTES = 64 * 1024 * 1024
@@ -101,6 +103,12 @@ def find_soffice() -> str | None:
 
 
 def missing_soffice_message(suffix: str) -> str:
+    if suffix == ".vsd":
+        return (
+            "Reading an old .vsd file needs LibreOffice, which was not found. Install LibreOffice "
+            "(https://www.libreoffice.org) so that `soffice` is on PATH, or open the file in Visio "
+            "and save it as .vsdx, then read that file."
+        )
     target, sibling = LEGACY_TARGETS[suffix]
     return (
         f"Reading an old {suffix} file needs LibreOffice, which was not found. Install LibreOffice "
@@ -111,19 +119,21 @@ def missing_soffice_message(suffix: str) -> str:
 
 @contextmanager
 def converted(path: Path):
-    """The path of `path` (.doc, .xls or .ppt) converted to .docx, .xlsx or .pptx.
+    """The path of `path` (.doc, .xls, .ppt or .vsd) converted to .docx, .xlsx, .pptx or .odg.
 
     The copy lives in a temporary folder, with LibreOffice's own profile, removed when the
     `with` block ends, whatever happens: read and close the copy inside the block.
     """
     path = Path(path)
     suffix = path.suffix.lower()
-    if suffix not in LEGACY_TARGETS:
+    if suffix not in LEGACY_TARGETS and suffix not in CONVERTED_TO:
         raise ValueError(f"Not an old Office file: {path.name}")
     soffice = find_soffice()
     if soffice is None:
         raise ValueError(missing_soffice_message(suffix))
-    target = LEGACY_TARGETS[suffix][0]
+    target = CONVERTED_TO.get(suffix) or LEGACY_TARGETS[suffix][0]
+    # What the user is told to save the file as when the conversion fails.
+    save_as = ".vsdx" if suffix == ".vsd" else target
     folder = Path(tempfile.mkdtemp(prefix="document-reader-"))
     try:
         # A copy with a plain name: LibreOffice names its output after its input, and a
@@ -148,7 +158,7 @@ def converted(path: Path):
             raise ValueError(
                 f"LibreOffice could not convert {path.name} to {target}"
                 + (f": {detail[:300]}" if detail else "")
-                + f"; open it in Office or LibreOffice and save it as {target}."
+                + f"; open it in {'Visio' if suffix == '.vsd' else 'Office or LibreOffice'} and save it as {save_as}."
             )
         yield result
     finally:
