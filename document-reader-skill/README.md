@@ -258,7 +258,8 @@ mặc định, ví dụ `vie+eng`).
 - `pdfplumber` (tùy chọn) để trích bảng trong PDF bằng `read_pdf.py --tables`
 - `olefile` (tùy chọn, giấy phép BSD) để đọc e-mail Outlook `.msg`; thiếu gói này thì
   `.msg` báo lỗi kèm lệnh cài, các định dạng khác vẫn đọc bình thường
-- LibreOffice (tùy chọn) để đọc `.doc`, `.xls`, `.ppt` đời cũ; `.odt`, `.ods`, `.odp` không cần
+- LibreOffice (tùy chọn) để đọc `.doc`, `.xls`, `.ppt`, `.vsd` đời cũ; `.odt`, `.ods`, `.odp`,
+  `.vsdx` không cần
 - Tesseract (tùy chọn) để đọc trang PDF scan và ảnh bằng OCR: `read_pdf.py --ocr`,
   `build_cache.py --ocr`, `read_image.py`. Cài bằng `setup-ocr.ps1` (Windows) hoặc
   `setup-ocr.sh` (Linux/macOS) ở thư mục gốc của repo; xem mục "OCR" bên dưới.
@@ -314,6 +315,31 @@ tạm, đọc rồi xóa thư mục đó. Mỗi lần đọc là một lần chu
 LibreOffice cùng các tiến trình nó mở. Không có LibreOffice thì
 lệnh báo lỗi kèm cách xử lý: cài LibreOffice, hoặc mở file bằng Office/LibreOffice và lưu thành
 `.docx`, `.xlsx`, `.pptx`.
+
+Visio `.vsdx` (và `.vsdm`; macro không bao giờ chạy) được đọc bằng thư viện chuẩn, từng trang
+(`read_visio.py`, block `page-N` trong cache với `ref.page` và `ref.name`):
+
+- Chữ của từng shape theo thứ tự đọc: trên xuống dưới, cùng hàng thì trái sang phải; shape trong
+  group thụt vào dưới group, cũng theo thứ tự đó. Mỗi shape cách nhau một dòng trống.
+- Tên master (`[Process]`, `[Decision]`) hoặc tên đặt cho shape; tên Visio tự sinh (`Sheet.4`)
+  bị bỏ.
+- Shape data (`Owner: Lan`), kể cả nhãn và giá trị kế thừa từ master; trường ẩn
+  (`Invisible`) và trường rỗng bị bỏ. Hyperlink là `Link: mô tả (địa chỉ)`.
+- Connector thành cạnh trong mục `Connections:`, `"Start" -> "Valid password?" (yes)`: từ shape
+  gắn ở đầu connector tới shape gắn ở cuối, nhãn là chữ trên connector, shape data của connector
+  nằm dưới cạnh. Đầu không gắn vào shape nào là `?`; shape trong group được gọi bằng chữ của nó
+  hoặc của group.
+- Comment của trang (`visio/comments.xml`) trong mục `Comments:`.
+
+Mã yêu cầu mở đầu chữ của một shape (`REQ-7 Khóa tài khoản`) là định nghĩa cho
+`query_cache.py --requirement`; cạnh nhắc tới shape đó (bắt đầu bằng dấu `"`) chỉ là trích dẫn.
+Trang hỏng (XML lỗi, khai báo DTD) được báo trong `warnings` (của kết quả và của file cache), các
+trang khác vẫn được đọc. Mỗi phần XML quá 64 MB, hay cả bản vẽ quá 512 MB, bị từ chối; quá 1.000
+trang, 20.000 shape một trang hay group lồng quá 32 tầng thì phần dư bị bỏ kèm cảnh báo.
+
+`.vsd` đời cũ cần LibreOffice (có Draw): skill chuyển sang bản vẽ OpenDocument trong thư mục tạm
+và chỉ đọc được chữ của từng trang, không có connector, shape data, link hay comment; muốn đủ thì
+mở bằng Visio và lưu thành `.vsdx`.
 PDF scan không có lớp chữ không đọc được (skill không làm OCR).
 
 ## Tự động cài Python environment
@@ -386,6 +412,7 @@ python scripts/read_csv.py requirements/rules.csv --outline-only --output struct
 python scripts/read_html.py requirements/checkout.html --outline-only --output outline.json
 python scripts/read_txt.py requirements/notes.txt --outline-only --output outline.json
 python scripts/read_email.py requirements/chot-yeu-cau.eml --outline-only --output outline.json
+python scripts/read_visio.py requirements/luong-dang-nhap.vsdx --outline-only --output outline.json
 ```
 
 Tìm và trích phần liên quan:
@@ -404,6 +431,7 @@ python scripts/read_csv.py requirements/rules.csv --filter Status=pending --outp
 python scripts/read_html.py requirements/checkout.html --heading "Fees" --output extracted.json
 python scripts/read_txt.py requirements/notes.txt --start-line 1 --end-line 80 --output extracted.json
 python scripts/read_email.py requirements/chot-yeu-cau.msg --attachments --output extracted.json   # kèm file đính kèm
+python scripts/read_visio.py requirements/luong-dang-nhap.vsdx --pages 1-2 --output extracted.json
 ```
 
 Chuẩn hóa nếu cần artifact trung gian:

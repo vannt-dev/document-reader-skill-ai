@@ -210,6 +210,27 @@ def extract_pptx(path: Path, pictures=None) -> list[dict]:
     return blocks
 
 
+def extract_visio(path: Path) -> tuple[list[dict], list[str]]:
+    """One block per page that has text, cited by page number and name; and the warnings of
+    the pages that could not be read, which have no block."""
+    from visio_text import visio_document, visio_render
+
+    document = visio_document(path)
+    blocks = []
+    for page in document["pages"]:
+        text = visio_render(page)
+        if not text:
+            continue
+        number = page["page"]
+        blocks.append({
+            "block_id": f"page-{number}",
+            "ref": {"page": number, "name": page["name"]},
+            "label": page["name"] or f"Page {number}",
+            "content": {"text": text},
+        })
+    return blocks, document["warnings"]
+
+
 def extract_csv(path: Path, window: int) -> list[dict]:
     """Same shape as an Excel sheet: the first row is the header, rows are data."""
     from csv_text import csv_rows
@@ -330,6 +351,8 @@ def extract_blocks(
         return extract_text(source, window)
     if doc_type == "email":
         return extract_email(source, window)[0]
+    if doc_type == "visio":
+        return extract_visio(source)[0]
     return extract_excel(source, window)
 
 
@@ -420,6 +443,10 @@ def build(
                 if email_attachments:
                     # Like `ocr`, it says this message's attachments have been read.
                     cache_payload["email_attachments"] = {"not_read": not_read}
+            elif doc_type == "visio":
+                cache_payload["blocks"], warnings = extract_visio(source)
+                if warnings:
+                    cache_payload["warnings"] = warnings
             else:
                 cache_payload["blocks"] = extract_blocks(source, doc_type, window, ocr_languages, pictures)
         except Exception as exc:  # noqa: BLE001 - record, do not abort the whole build

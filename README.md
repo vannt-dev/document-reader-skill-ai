@@ -77,6 +77,7 @@ analysis through an API, and cannot touch the file system.
 | E-mail | `.eml`, Outlook `.msg` (needs `olefile`), with the list of attachments | line |
 | OpenDocument | `.odt`, `.ods`, `.odp` (LibreOffice, Google Docs exports) | as Word, Excel, PowerPoint |
 | Old Office | `.doc`, `.xls`, `.ppt`, when LibreOffice is installed | as Word, Excel, PowerPoint |
+| Visio | `.vsdx`, `.vsdm`, with connectors, shape data, links and comments; old `.vsd` (text only) when LibreOffice is installed | page and line |
 
 Word text is read with every tracked change accepted; the comments (with replies and
 whether they are resolved) and the tracked insertions, deletions and moves come
@@ -117,6 +118,15 @@ of `.odp`. Old binary `.doc`, `.xls` and `.ppt` files are converted by LibreOffi
 (`soffice`, run headless) into a temporary folder that is removed after reading; without
 LibreOffice they report how to install it, or to save the file as `.docx`, `.xlsx` or `.pptx`.
 Pictures (`.png`, `.jpg`, ...) can be read one at a time with OCR but are not indexed.
+
+Visio drawings (`read_visio.py`) are read with Python alone, page by page, so a flowchart or an
+architecture diagram becomes text: each shape's text in reading order (top to bottom, then left
+to right; the shapes of a group indented under it), its master or shape name (`[Decision]`), its
+shape data (`Owner: Lan`) and links, then the connectors as edges, `"Start" -> "Valid password?"`,
+with the connector's text as its label (`(yes)`), then the page's comments. A requirement ID
+that opens a shape's text is found by `query_cache.py --requirement`; an edge naming it cites it.
+A damaged page is reported in `warnings` and the other pages are still read. An old `.vsd` file
+is converted by LibreOffice and gives only the text of its pages.
 
 ## Knowledge kept between sessions
 

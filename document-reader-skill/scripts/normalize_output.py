@@ -49,7 +49,7 @@ def main() -> int:
         elif payload.get("type") == "csv" and "preview" in payload:
             data = {"rows": payload.get("rows"), "columns": payload.get("columns"), "preview": payload["preview"]}
             blocks = [{"kind": "structure", "source": source_ref(payload), "data": data}]
-        elif payload.get("type") in {"markdown", "pdf", "docx", "pptx", "html", "text", "email"} and "content" in payload:
+        elif payload.get("type") in {"markdown", "pdf", "docx", "pptx", "html", "text", "email", "visio"} and "content" in payload:
             blocks = [{"kind": "text", "source": source_ref(payload), "data": payload["content"]}]
             # Word comments and tracked changes of the range read, when it has any.
             blocks += [

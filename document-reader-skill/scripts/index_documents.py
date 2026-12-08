@@ -146,11 +146,26 @@ def email_metadata(path: Path, max_headings: int) -> dict:
     return structure
 
 
+def visio_metadata(path: Path, max_headings: int) -> dict:
+    from visio_text import visio_document
+
+    document = visio_document(path)
+    pages = document["pages"]
+    structure = {
+        "page_count": len(pages),
+        "pages": [{"page": page["page"], "name": page["name"]} for page in pages[:max_headings]],
+        "pages_truncated": len(pages) > max_headings,
+    }
+    if document["warnings"]:
+        structure["warnings"] = document["warnings"]
+    return structure
+
+
 # Types added after Excel and Markdown: a file of one of these that cannot be
 # read is recorded on the document rather than failing the whole index.
 LATER_TYPES = {
     "pdf": pdf_metadata, "docx": docx_metadata, "pptx": pptx_metadata, "csv": csv_metadata,
-    "html": html_metadata, "text": text_metadata, "email": email_metadata,
+    "html": html_metadata, "text": text_metadata, "email": email_metadata, "visio": visio_metadata,
 }
 
 

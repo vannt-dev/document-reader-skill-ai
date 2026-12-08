@@ -2,7 +2,7 @@
 """Search a document and return compact cited matches.
 
 Excel and CSV cite cells, Markdown, plain text and e-mail cite lines, PDF pages, Word
-and HTML paragraphs, and PowerPoint slides.
+and HTML paragraphs, PowerPoint slides, and Visio pages (with the line in the page's text).
 """
 
 from __future__ import annotations
@@ -115,6 +115,25 @@ def main() -> int:
                 if truncated:
                     break
             kind = "pptx"
+        elif DOCUMENT_TYPES[path.suffix.lower()] == "visio":
+            from visio_text import visio_document, visio_render
+
+            for page in visio_document(path)["pages"]:
+                lines = visio_render(page).splitlines()
+                for number, line in enumerate(lines, 1):
+                    if not find(line):
+                        continue
+                    if len(matches) >= args.max_results:
+                        truncated = True
+                        break
+                    start, end = max(1, number - args.context_lines), min(len(lines), number + args.context_lines)
+                    matches.append({
+                        "page": page["page"], "name": page["name"],
+                        "line": number, "text": "\n".join(lines[start - 1:end]),
+                    })
+                if truncated:
+                    break
+            kind = "visio"
         elif path.suffix.lower() in {".csv", ".tsv"}:
             from cache_common import column_letter
             from csv_text import csv_rows

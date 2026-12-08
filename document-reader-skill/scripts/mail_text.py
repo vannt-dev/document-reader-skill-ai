@@ -61,6 +61,8 @@ DOCUMENT_MIME_TYPES = {
     ".ods": "application/vnd.oasis.opendocument.spreadsheet",
     ".odp": "application/vnd.oasis.opendocument.presentation",
     ".doc": "application/msword", ".xls": "application/vnd.ms-excel", ".ppt": "application/vnd.ms-powerpoint",
+    ".vsdx": "application/vnd.ms-visio.drawing", ".vsdm": "application/vnd.ms-visio.drawing.macroEnabled.12",
+    ".vsd": "application/vnd.visio",
 }
 
 
