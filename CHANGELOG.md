@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.10.0] - 2026-12-24
+
+Reads RTF files and Outlook mails whose body is only RTF, and adds an optional read-only MCP
+server for one folder.
+
 ### Added
 
 - `mcp_server.py`, an optional MCP server over stdin and stdout, so that Claude Code, Codex or
@@ -307,7 +312,8 @@ First tagged release of the Document Reader skill.
 - Setup scripts for Windows, Linux and macOS that install the skill for Codex,
   Claude Code and Gemini CLI.
 
-[Unreleased]: https://github.com/vannt-dev/document-reader-skill-ai/compare/v1.9.0...HEAD
+[Unreleased]: https://github.com/vannt-dev/document-reader-skill-ai/compare/v1.10.0...HEAD
+[1.10.0]: https://github.com/vannt-dev/document-reader-skill-ai/compare/v1.9.0...v1.10.0
 [1.9.0]: https://github.com/vannt-dev/document-reader-skill-ai/compare/v1.8.0...v1.9.0
 [1.8.0]: https://github.com/vannt-dev/document-reader-skill-ai/compare/v1.7.0...v1.8.0
 [1.7.0]: https://github.com/vannt-dev/document-reader-skill-ai/compare/v1.6.0...v1.7.0
