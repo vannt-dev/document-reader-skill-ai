@@ -298,6 +298,8 @@ Hai tầng lưu trữ:
 | `Python was not found` / shim rỗng | Máy chưa có Python. Chạy `setup-python-env.ps1` (mục 1A) và dùng đường dẫn python của venv. |
 | `No module named 'openpyxl'` | Cài vào venv: `uv pip install --python <venv-python> openpyxl`, hoặc chạy setup với `/install-deps`. |
 | `Manifest not found` khi build_cache | Chạy `index_documents.py` trước để tạo `manifest.json`. |
+| MCP server báo `Folder not found` hoặc client báo không kết nối được | Lệnh đăng ký phải có đường dẫn đầy đủ tới Python của venv, `mcp_server.py` và thư mục tài liệu. Xem mục "MCP server" trong `README.vi.md`. |
+| MCP client hết thời gian chờ ở lần tìm đầu tiên | Thư mục lớn chưa có cache: chạy `index_documents.py` rồi `build_cache.py`, và trỏ `--cache-dir` tới cache đó. |
 | Query báo "No index.json found" | Chưa build cache. Chạy `build_cache.py`. |
 | Kết quả query gắn `stale` | Tài liệu gốc đã đổi. Chạy lại `build_cache.py` để cập nhật. |
 | Test/kết quả mâu thuẫn với source code | Bytecode `__pycache__` cũ. Xoá `__pycache__/` rồi chạy lại (với pytest: `-B -p no:cacheprovider`). |

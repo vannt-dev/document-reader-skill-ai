@@ -29,8 +29,19 @@ TRAILING_NUMBER = re.compile(r"[-_]?\d+(?:\.\d+)*$")
 def lookup(cache_dir, requirement: str, id_pattern: str | None = None, doc: str | None = None,
            max_results: int = 50) -> dict:
     """Where `requirement` is defined (with its text) and every place that cites it."""
-    wanted = requirement.strip()
     documents, source, pattern_text, warnings = _documents(cache_dir, id_pattern, doc)
+    return {
+        "schema_version": "1.0",
+        "query": {"requirement": requirement, "doc": doc, "id_pattern": pattern_text},
+        "source": source,
+        **trace(documents if source else None, requirement, pattern_text, warnings, max_results),
+    }
+
+
+def trace(documents: list | None, requirement: str, pattern_text: str, warnings: list[str],
+          max_results: int = 50) -> dict:
+    """`lookup` in documents already read, each an (entry, blocks, stale); None when there are none to read."""
+    wanted = requirement.strip()
     pattern = re.compile(pattern_text)
     if not pattern.fullmatch(wanted) and not pattern.fullmatch(wanted.upper()):
         warnings.append(
@@ -38,12 +49,12 @@ def lookup(cache_dir, requirement: str, id_pattern: str | None = None, doc: str 
             "pass --id-pattern for IDs of another form."
         )
     definitions, citations = [], []
-    for found in _occurrences(documents, pattern):
+    for found in _occurrences(documents or [], pattern):
         if found["requirement_id"].casefold() == wanted.casefold():
             (definitions if found["kind"] == "definition" else citations).append(found)
     if definitions or citations:
         wanted = (definitions or citations)[0]["requirement_id"]
-    if source and not definitions:
+    if documents is not None and not definitions:
         warnings.append(f"{wanted} is defined in no document read.")
     if len(definitions) > 1:
         warnings.append(f"{wanted} is defined in {len(definitions)} places; check which one is current.")
@@ -54,9 +65,6 @@ def lookup(cache_dir, requirement: str, id_pattern: str | None = None, doc: str 
         _withhold_if_stale(entry, warnings)
         del entry["kind"], entry["requirement_id"]
     return {
-        "schema_version": "1.0",
-        "query": {"requirement": requirement, "doc": doc, "id_pattern": pattern_text},
-        "source": source,
         "requirement_id": wanted,
         "definitions": definitions,
         "citations": citations,

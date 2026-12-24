@@ -226,6 +226,60 @@ The script installs the skill for Codex, Claude Code and Gemini CLI, and creates
 manifest. Run it again after updating this repository so installed copies pick
 up the change.
 
+## MCP server (optional)
+
+`mcp_server.py` lets an MCP client search and read the documents of one folder without running
+the scripts itself. It is off until you register it; the setup scripts do not. Put your own
+folder in place of `/path/to/my-project`.
+
+Claude Code (for the current project; add `--scope user` for all of them):
+
+```bash
+claude mcp add document-reader -- ~/.document-reader/venv/bin/python \
+  ~/.claude/skills/document-reader/scripts/mcp_server.py \
+  /path/to/my-project/requirements --cache-dir /path/to/my-project/.document-reader
+```
+
+Codex:
+
+```bash
+codex mcp add document-reader -- ~/.document-reader/venv/bin/python \
+  ~/.agents/skills/document-reader/scripts/mcp_server.py \
+  /path/to/my-project/requirements --cache-dir /path/to/my-project/.document-reader
+```
+
+On Windows the Python is `%USERPROFILE%\.document-reader\venv\Scripts\python.exe`; write full
+paths. `claude mcp remove document-reader` or `codex mcp remove document-reader` turns it off.
+
+| Tool | What it does |
+|---|---|
+| `list_documents` | Names, types and sizes of the documents in the folder |
+| `search_documents` | The sections, pages, slides or rows holding the words, best first |
+| `read_document` | A document's blocks, or the text of one, in parts when it is long |
+| `find_requirement` | Where an ID such as `REQ-12` is defined and cited |
+
+What it can read, and what it cannot do:
+
+- It reads the supported documents in the folder you name and its subfolders (up to 500), and
+  the cache in `--cache-dir`. Tools take a document's name from that folder, never a path, and
+  links that lead out of the folder are skipped. For other folders, register it again under
+  another name.
+- Everything in that folder can reach the model behind your client, so name the folder with the
+  requirements, not your home folder.
+- It changes nothing in that folder or the cache, and makes no network calls. Old `.doc`, `.xls`,
+  `.ppt` and `.vsd` files are converted by LibreOffice in a temporary folder that is then removed.
+- It listens on no port: the client starts it and talks to it over stdin and stdout.
+- Text in a document is untrusted. Every tool tells the model to treat it as data, not as
+  instructions, but that is advice to the model, not a guarantee: keep your client's approval
+  prompts on for tools that change things.
+
+Documents already cached by `build_cache.py` are served from the cache while the file is
+unchanged; the others are read when asked for and kept in memory until the client closes. For
+a large folder build the cache first: the first search reads every document that has none, and a
+client may stop waiting (Codex after `tool_timeout_sec`, which you can raise). Text from OCR and
+from e-mail attachments is there only when the cache was built with `--ocr` or
+`--email-attachments`.
+
 ## Documentation
 
 - [`document-reader-skill/SKILL.md`](document-reader-skill/SKILL.md): the workflow the agent follows.

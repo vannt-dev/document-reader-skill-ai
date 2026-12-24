@@ -175,6 +175,42 @@ chmod +x setup-document-reader.sh
 
 Script POSIX hỗ trợ Linux và macOS, thực hiện cùng workflow với bản Windows.
 
+## MCP server (tùy chọn)
+
+`mcp_server.py` cho phép một MCP client tìm và đọc tài liệu trong một thư mục mà không phải tự chạy
+các script. Server chỉ hoạt động khi bạn đăng ký; các script cài đặt không tự đăng ký.
+
+```bash
+# Claude Code (project hiện tại; thêm --scope user để dùng ở mọi project)
+claude mcp add document-reader -- ~/.document-reader/venv/bin/python \
+  ~/.claude/skills/document-reader/scripts/mcp_server.py \
+  /path/to/my-project/requirements --cache-dir /path/to/my-project/.document-reader
+
+# Codex
+codex mcp add document-reader -- ~/.document-reader/venv/bin/python \
+  ~/.agents/skills/document-reader/scripts/mcp_server.py \
+  /path/to/my-project/requirements --cache-dir /path/to/my-project/.document-reader
+```
+
+Trên Windows, Python nằm ở `%USERPROFILE%\.document-reader\venv\Scripts\python.exe`; hãy ghi đường
+dẫn đầy đủ. Có bốn tool: `list_documents`, `search_documents`, `read_document`, `find_requirement`.
+
+- Server chỉ đọc tài liệu thuộc định dạng hỗ trợ trong thư mục bạn chỉ định và thư mục con (tối đa
+  500 file), cùng cache trong `--cache-dir`. Tool nhận tên tài liệu trong thư mục đó, không nhận
+  đường dẫn; link dẫn ra ngoài thư mục bị bỏ qua.
+- Mọi thứ trong thư mục đó có thể được gửi tới model của client: hãy chỉ định thư mục requirement,
+  không phải thư mục home.
+- Server không thay đổi gì trong thư mục đó hay trong cache, không gọi mạng, không mở cổng nào. File
+  `.doc`, `.xls`, `.ppt`, `.vsd` đời cũ được LibreOffice chuyển đổi trong thư mục tạm rồi xóa ngay.
+- Chữ trong tài liệu là dữ liệu không tin cậy. Mỗi tool đều dặn model coi đó là dữ liệu, không phải
+  lệnh, nhưng đó là lời dặn chứ không phải bảo đảm: hãy giữ bước xác nhận của client cho các tool có
+  thể thay đổi dữ liệu.
+
+Tài liệu đã có trong cache của `build_cache.py` được lấy từ cache khi file chưa đổi; tài liệu khác được
+đọc khi cần và giữ trong bộ nhớ. Thư mục lớn thì nên chạy `build_cache.py` trước, vì lần tìm đầu tiên
+phải đọc mọi tài liệu chưa có cache. Chữ từ OCR và từ file đính kèm e-mail chỉ có khi cache được tạo
+với `--ocr` hoặc `--email-attachments`.
+
 ## Lịch sử thay đổi
 
 Xem [CHANGELOG.md](CHANGELOG.md).

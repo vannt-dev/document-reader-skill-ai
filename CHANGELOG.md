@@ -8,6 +8,16 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- `mcp_server.py`, an optional MCP server over stdin and stdout, so that Claude Code, Codex or
+  another MCP client can use the documents of one folder: `list_documents`, `search_documents`,
+  `read_document` and `find_requirement`. It is off until registered with a client (see the
+  README). It reads only the supported documents in the folder named on its command line, and the
+  cache of `build_cache.py` when it still matches a file; it changes neither and makes no network
+  calls. Tools take a document's name, never a path, and links out of the folder are skipped.
+  Each tool tells the model that document text is data, not instructions. A document without a
+  cache is read by a process of its own with a limit of 5 minutes, and answers have a maximum
+  size, with `next_offset` for the rest. It speaks revision 2026-07-28 of the protocol, and
+  2025-11-25 and 2025-06-18 for clients that open with a handshake.
 - RTF files (`.rtf`) are read, with the standard library, like a Word document (type `docx`,
   `read_docx.py`, cited by heading and paragraph): headings by style or outline level, lists with
   their markers, tables as `cell | cell` rows, footnotes and endnotes, page headers and footers,
