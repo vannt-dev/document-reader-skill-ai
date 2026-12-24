@@ -6,6 +6,21 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- RTF files (`.rtf`) are read, with the standard library, like a Word document (type `docx`,
+  `read_docx.py`, cited by heading and paragraph): headings by style or outline level, lists with
+  their markers, tables as `cell | cell` rows, footnotes and endnotes, page headers and footers,
+  text boxes. Unicode escapes and code pages (the font's, else the document's) are decoded,
+  Vietnamese included; signs of the Symbol and Wingdings fonts become the Unicode ones, so a
+  `≤` in a rule is not lost. Pictures, hidden text, comments, tracked deletions and embedded
+  files are left out. A file over 256 MB, with more than 64 MB of text, 10 million control words
+  or a million paragraphs, or with groups nested over 1,000 deep, is refused.
+- An Outlook `.msg` whose body exists only as RTF is read: the compressed RTF is unpacked, and
+  RTF that wraps an HTML mail is read as that HTML, once. When the RTF is damaged, what it holds is
+  read with a warning in `note` and before the text; when it cannot be read at all, the headers and
+  attachments still are. A cache built before needs `build_cache.py --force` to gain these bodies.
+
 ## [1.9.0] - 2026-12-10
 
 Reads Visio drawings, and with `--ocr` the text in Word and PowerPoint pictures.

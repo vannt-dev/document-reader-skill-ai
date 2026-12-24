@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import codecs
 import json
 import re
 import sys
@@ -82,11 +83,12 @@ DOCUMENT_TYPES = {
     ".pdf": "pdf",
     ".docx": "docx",
     ".pptx": "pptx",
-    # OpenDocument and old binary Office files are read as their Office Open XML kin.
+    # OpenDocument, RTF and old binary Office files are read as their Office Open XML kin.
     ".ods": "excel",
     ".xls": "excel",
     ".odt": "docx",
     ".doc": "docx",
+    ".rtf": "docx",
     ".odp": "pptx",
     ".ppt": "pptx",
     ".csv": "csv",
@@ -148,6 +150,20 @@ def decode_text(data: bytes, declared: str | None = None) -> tuple[str, str]:
         return data.decode("utf-8"), "utf-8"
     except UnicodeDecodeError:
         return data.decode("cp1252", errors="replace"), "cp1252"
+
+
+# Windows code pages Python knows by another name.
+CODEPAGES = {65001: "utf-8", 1361: "johab", 10000: "mac_roman", 10007: "mac_cyrillic", 10029: "mac_latin2"}
+
+
+def codepage_name(number: int) -> str | None:
+    """Python's name for a Windows code page, None for one it does not have."""
+    name = CODEPAGES.get(number) or f"cp{number}"
+    try:
+        codecs.lookup(name)
+    except LookupError:
+        return None
+    return name
 
 
 def add_output_argument(parser: argparse.ArgumentParser) -> None:

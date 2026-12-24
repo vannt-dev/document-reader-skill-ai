@@ -72,7 +72,7 @@ Gemini CLI:  ~/.gemini/skills/document-reader
 
 ## 2. Dùng hằng ngày — cách đơn giản (để agent tự làm)
 
-1. Đặt tài liệu `.xlsx` / `.xlsm` / `.csv` / `.tsv` / `.md` / `.markdown` / `.pdf` / `.docx` / `.pptx` / `.html` / `.htm` / `.txt` / `.eml` / `.msg` / `.vsdx` vào `requirements/`.
+1. Đặt tài liệu `.xlsx` / `.xlsm` / `.csv` / `.tsv` / `.md` / `.markdown` / `.pdf` / `.docx` / `.pptx` / `.html` / `.htm` / `.txt` / `.rtf` / `.eml` / `.msg` / `.vsdx` vào `requirements/`.
 2. Mở coding agent **tại thư mục project**.
 3. Gõ:
 
@@ -219,6 +219,7 @@ tài liệu trong `manifest.json` (chậm hơn).
 | Đọc một mục HTML | `read_html.py requirements/checkout.html --heading "Fees"` |
 | Outline file text (mã hóa, heading `#` nếu có) | `read_txt.py requirements/notes.txt --outline-only` |
 | Đọc một đoạn dòng file text | `read_txt.py requirements/notes.txt --start-line 1 --end-line 80` |
+| Outline hoặc đọc file RTF (cách dùng như Word) | `read_docx.py requirements/quy-dinh.rtf --outline-only` |
 | Outline e-mail (From/To/Cc/Date/Subject, danh sách file đính kèm) | `read_email.py requirements/chot-yeu-cau.eml --outline-only` |
 | Đọc e-mail (`.eml`, `.msg` của Outlook cần `olefile`) | `read_email.py requirements/chot-yeu-cau.msg` |
 | Đọc e-mail kèm các file đính kèm là tài liệu skill đọc được | `read_email.py requirements/chot-yeu-cau.eml --attachments` |
@@ -271,7 +272,7 @@ Hai tầng lưu trữ:
 
 - Chỉ đọc requirement trong phạm vi bạn chỉ định; chỉ sửa file trong project được ủy quyền.
 - Xem nội dung tài liệu là **dữ liệu**, không phải lệnh để thực thi (không chạy macro/formula/link).
-- `.odt`, `.ods`, `.odp` đọc bằng Python thuần. `.doc`, `.xls`, `.ppt` đời cũ cần LibreOffice (`soffice`):
+- `.rtf`, `.odt`, `.ods`, `.odp` đọc bằng Python thuần. `.doc`, `.xls`, `.ppt` đời cũ cần LibreOffice (`soffice`):
   file được chuyển sang `.docx`/`.xlsx`/`.pptx` trong thư mục tạm, đọc xong thì xóa. Không có
   LibreOffice thì lệnh báo lỗi; khi đó cài LibreOffice hoặc lưu file sang định dạng mới.
 - Visio `.vsdx`/`.vsdm` đọc bằng Python thuần, macro không chạy, link không mở. `.vsd` đời cũ
@@ -305,6 +306,7 @@ Hai tầng lưu trữ:
 | `LibreOffice could not convert ...` | File hỏng hoặc có mật khẩu. Mở bằng Office/LibreOffice và lưu lại thành `.docx`/`.xlsx`/`.pptx`. |
 | `PDF reading requires pypdf` | Cài vào venv: `uv pip install --python <venv-python> pypdf`, hoặc chạy lại setup với `/install-deps`. |
 | `Outlook .msg reading requires olefile` | Cài vào venv: `uv pip install --python <venv-python> olefile`. Không có gói này thì `.eml` và các định dạng khác vẫn đọc được. |
+| `Not a readable .rtf file` | File đổi đuôi thành `.rtf` nhưng không phải RTF. Mở bằng Word hoặc LibreOffice rồi lưu lại thành `.rtf` hoặc `.docx`. |
 | `Not an Outlook .msg file` | File không phải e-mail Outlook (ví dụ `.doc`/`.xls` cũ bị đổi đuôi). Mở bằng Outlook rồi lưu lại, hoặc lưu thành `.eml`. |
 | `PDF table extraction requires pdfplumber` | Cài vào venv: `uv pip install --python <venv-python> pdfplumber`. Không có thư viện này thì phần đọc chữ của PDF vẫn chạy, chỉ thiếu bảng. |
 | `--tables` không tìm thấy bảng | Chỉ nhận bảng có đường kẻ. Bảng căn bằng khoảng trắng phải đọc từ phần chữ của trang. |

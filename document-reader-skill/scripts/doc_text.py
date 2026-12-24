@@ -523,6 +523,10 @@ def docx_headers_footers(path: Path) -> dict:
         from office_formats import odt_headers_footers
 
         return odt_headers_footers(path)
+    if Path(path).suffix.lower() == ".rtf":
+        from rtf_text import rtf_headers_footers
+
+        return rtf_headers_footers(Path(path))
     found: dict[str, list[str]] = {"headers": [], "footers": []}
     if not zipfile.is_zipfile(path):
         return {}  # an old .doc is not read for them: that would take a second conversion
@@ -652,14 +656,18 @@ def docx_items(path: Path, pictures=None) -> list[dict]:
     of its own: one alone in its paragraph goes to the item before it, so the paragraph
     numbers are the same with OCR or without.
 
-    An .odt file is read directly, a .doc file through a copy LibreOffice converts to .docx.
-    Their pictures are not read.
+    An .odt or .rtf file is read directly, a .doc file through a copy LibreOffice converts to
+    .docx. Their pictures are not read.
     """
     suffix = Path(path).suffix.lower()
     if suffix == ".odt":
         from office_formats import odt_items
 
         return odt_items(path)
+    if suffix == ".rtf":
+        from rtf_text import rtf_items
+
+        return rtf_items(Path(path))
     if suffix == ".doc":
         from office_formats import converted
 
@@ -734,7 +742,7 @@ NO_COMMENT_STATE = (
 def docx_has_comment_state(path: Path) -> bool:
     """Whether the file records resolved comments and replies (word/commentsExtended.xml)."""
     if Path(path).suffix.lower() != ".docx":
-        return False  # .odt comments are not read; a .doc copy was not made to keep them
+        return False  # .odt and .rtf comments are not read; a .doc copy was not made to keep them
     with zipfile.ZipFile(path) as archive:
         return _read_part(archive, "word/commentsExtended.xml") is not None
 

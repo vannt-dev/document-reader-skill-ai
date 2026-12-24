@@ -74,6 +74,7 @@ analysis through an API, and cannot touch the file system.
 | PowerPoint | `.pptx`, with charts, SmartArt and the text in pictures | slide |
 | HTML | `.html`, `.htm`, such as Confluence or wiki exports | heading and paragraph |
 | Plain text | `.txt` | line |
+| RTF | `.rtf`, with footnotes, headers and footers | as Word |
 | E-mail | `.eml`, Outlook `.msg` (needs `olefile`), with the list of attachments | line |
 | OpenDocument | `.odt`, `.ods`, `.odp` (LibreOffice, Google Docs exports) | as Word, Excel, PowerPoint |
 | Old Office | `.doc`, `.xls`, `.ppt`, when LibreOffice is installed | as Word, Excel, PowerPoint |
@@ -86,7 +87,7 @@ alongside, each with its author, date and paragraph.
 Footnotes and endnotes show as `[footnote 1]` where the text cites them and are listed after
 the paragraphs (`Footnote 1: ...`); page headers and footers come as `headers` and `footers`
 in the outline and in a read from the first paragraph, and in the cache as their own block
-(`.docx` and `.odt`).
+(`.docx`, `.odt` and `.rtf`).
 
 Charts are read from the data the file keeps with them (title, series, categories and
 values, as a table of `cell | cell` rows) and SmartArt as its text, one line a node:
@@ -103,14 +104,21 @@ used several times, such as a logo, is read once. A Word picture adds no paragra
 own, so paragraph numbers are the same with `--ocr` or without. When Tesseract is not
 installed, `read_docx.py --ocr` and `read_pptx.py --ocr` say so once, with how to install
 it, and read the rest as usual (`ocr_available: false` in the result); `build_cache.py --ocr`
-stops before reading, as it does for PDFs. Pictures in `.odt` and `.odp` files are not read.
+stops before reading, as it does for PDFs. Pictures in `.odt`, `.odp` and `.rtf` files are not read.
 
 An e-mail is read as its From, To, Cc, Date and Subject, then the body (the plain-text
 version when there is one, else the HTML version as text), then its attachments with
 name, type and size. `read_email.py --attachments` (or `build_cache.py --email-attachments`)
 also reads the attachments that are documents of a supported type, such as a Word
 specification or a forwarded e-mail. Outlook `.msg` files need the small `olefile` package
-(BSD licence); `.eml` needs nothing beyond Python.
+(BSD licence); `.eml` needs nothing beyond Python. A `.msg` whose only body is RTF, as Outlook
+stores some mails, is read too; when that RTF wraps an HTML mail, it is read as the HTML.
+
+RTF files (`.rtf`) are read with Python alone, by `read_docx.py`, like a Word document: headings,
+paragraphs, lists with their markers, tables as `cell | cell` rows, footnotes and endnotes, page
+headers and footers. Unicode escapes and code pages are decoded, Vietnamese included, and signs
+typed with the Symbol font (`≤`, `≥`) keep their meaning. Pictures, hidden text, comments and
+tracked deletions are left out.
 
 OpenDocument files are read with Python alone: text, headings, lists and tables of
 `.odt`, the sheets of `.ods` (the values saved with the file), the slides and speaker notes
