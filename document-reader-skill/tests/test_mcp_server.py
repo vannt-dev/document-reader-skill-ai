@@ -232,6 +232,26 @@ def test_a_cancelled_request_gets_no_answer(folder):
         assert client.receive()["id"] == 3
 
 
+def test_a_cancelled_call_reads_no_more_documents(folder):
+    for number in range(8):
+        (folder / f"slow{number}.txt").write_text("text\n", encoding="utf-8")
+    patch = (
+        "def command(path):\n"
+        "    print('started', file=sys.stderr, flush=True)\n"
+        "    return [sys.executable, '-c', 'import time; time.sleep(1)']\n\"
+        "mcp_server.reader_command = command"
+    )
+    with Client(folder, patch=patch) as client:
+        client.send(id=1, method="tools/call", params={
+            "name": "search_documents", "arguments": {"query": "text"}, "_meta": MODERN})
+        started = time.monotonic()
+        while not client.errors and time.monotonic() - started < 20:
+            time.sleep(0.05)
+        client.send(method="notifications/cancelled", params={"requestId": 1})
+        assert client.call("list_documents")["documents"]
+    assert b"".join(client.errors).count(b"started") <= 2
+
+
 def test_it_ends_with_its_input(folder):
     lines = b"".join(
         json.dumps({"jsonrpc": "2.0", "id": number, "method": "tools/call", "params": {

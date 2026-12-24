@@ -258,8 +258,9 @@ What it can read, and what it cannot do:
   another name.
 - Everything in that folder can reach the model behind your client, so name the folder with the
   requirements, not your home folder.
-- It writes no files and makes no network calls. It listens on no port: the client starts it and
-  talks to it over stdin and stdout.
+- It changes nothing in that folder or the cache, and makes no network calls. Old `.doc`, `.xls`,
+  `.ppt` and `.vsd` files are converted by LibreOffice in a temporary folder that is then removed.
+- It listens on no port: the client starts it and talks to it over stdin and stdout.
 - Text in a document is untrusted. Every tool tells the model to treat it as data, not as
   instructions, but that is advice to the model, not a guarantee: keep your client's approval
   prompts on for tools that change things.

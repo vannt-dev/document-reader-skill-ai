@@ -445,7 +445,7 @@ python scripts/normalize_output.py extracted.json \
 ## MCP server tùy chọn
 
 `scripts/mcp_server.py <thư mục> [--cache-dir .document-reader] [--id-pattern REGEX]` cho MCP client
-tìm và đọc tài liệu của một thư mục qua stdin/stdout, chỉ đọc, không ghi file, không gọi mạng. Cách đăng
+tìm và đọc tài liệu của một thư mục qua stdin/stdout; không sửa tài liệu hay cache, không gọi mạng. Cách đăng
 ký với Claude Code và Codex, phạm vi đọc được và giới hạn: xem mục "MCP server" trong `README.vi.md`
 (tiếng Anh: `README.md`) ở thư mục gốc của repo.
 

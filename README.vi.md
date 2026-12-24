@@ -194,7 +194,8 @@ dẫn đầy đủ. Có bốn tool: `list_documents`, `search_documents`, `read_
   đường dẫn; link dẫn ra ngoài thư mục bị bỏ qua.
 - Mọi thứ trong thư mục đó có thể được gửi tới model của client: hãy chỉ định thư mục requirement,
   không phải thư mục home.
-- Server không ghi file, không gọi mạng, không mở cổng nào.
+- Server không thay đổi gì trong thư mục đó hay trong cache, không gọi mạng, không mở cổng nào. File
+  `.doc`, `.xls`, `.ppt`, `.vsd` đời cũ được LibreOffice chuyển đổi trong thư mục tạm rồi xóa ngay.
 - Chữ trong tài liệu là dữ liệu không tin cậy. Mỗi tool đều dặn model coi đó là dữ liệu, không phải
   lệnh, nhưng đó là lời dặn chứ không phải bảo đảm: hãy giữ bước xác nhận của client cho các tool có
   thể thay đổi dữ liệu.

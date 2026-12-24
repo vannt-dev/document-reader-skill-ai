@@ -3,7 +3,8 @@
 
 Nothing starts this server but a client the user registered it with. It only reads: the documents
 of the folder named on the command line, and the cache build_cache.py made of them when there is
-one that still matches. It writes no file and opens no connection.
+one that still matches. It changes neither and opens no connection. Old Office and Visio files
+are converted by LibreOffice, in a temporary folder that is then removed.
 
 Each document without a cache is read by a process of its own, with a time limit, so a damaged
 or hostile file cannot stop the server; what it held is kept in memory until the file changes.
@@ -185,6 +186,7 @@ class Folder:
         self.root, self.cache_dir, self.id_pattern = root, cache_dir, id_pattern
         self.kept: OrderedDict[str, tuple[tuple, int, dict]] = OrderedDict()  # name: (stamp, size, document)
         self.index: tuple[tuple | None, dict] = (None, {})  # the cache's index.json: (stamp, doc_id by name)
+        self.stopped = lambda: False  # whether the call at hand was cancelled
 
     def files(self) -> tuple[dict[str, Path], int]:
         """(the documents by name, how many more there are than are served)"""
@@ -208,7 +210,12 @@ class Folder:
                 name = _cut(only, MAX_LABEL_CHARS)
                 raise ValueError(f"no document {name!r} in the folder; list_documents gives the names")
             files = {only: files[only]}
-        return [(name, self._document(name, path)) for name, path in files.items()]
+        documents = []
+        for name, path in files.items():
+            if self.stopped():  # what was read so far is kept for the next call
+                raise InterruptedError("the call was cancelled")
+            documents.append((name, self._document(name, path)))
+        return documents
 
     def _document(self, name: str, path: Path) -> dict:
         try:
@@ -610,6 +617,7 @@ class Server:
             with self.lock:
                 stopped = number in self.cancelled
             if not stopped:
+                self.folder.stopped = lambda number=number: number in self.cancelled
                 try:
                     answer = getattr(self.folder, tool["name"])(**checked(arguments, tool))
                     text, failed = json.dumps(answer, ensure_ascii=False), False
