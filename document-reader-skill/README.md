@@ -442,6 +442,18 @@ python scripts/normalize_output.py extracted.json \
   --output context.json
 ```
 
+## MCP server tùy chọn
+
+`scripts/mcp_server.py <thư mục> [--cache-dir .document-reader] [--id-pattern REGEX]` cho MCP client
+tìm và đọc tài liệu của một thư mục qua stdin/stdout, chỉ đọc, không ghi file, không gọi mạng. Cách đăng
+ký với Claude Code và Codex, phạm vi đọc được và giới hạn: xem mục "MCP server" trong `README.vi.md`
+(tiếng Anh: `README.md`) ở thư mục gốc của repo.
+
+- Tài liệu chưa có cache khớp được đọc trong một tiến trình riêng, tối đa 5 phút mỗi file; file hỏng nằm
+  trong `not_read`, các file khác vẫn đọc được. Kết quả giữ trong bộ nhớ tới khi file đổi.
+- Mỗi câu trả lời có kích thước tối đa; phần còn lại lấy tiếp bằng `next_offset`.
+- `--id-pattern` là mẫu mã requirement, giống `build_cache.py`; chỉ người cấu hình đặt được, model thì không.
+
 ## Chế độ API tùy chọn
 
 Chỉ sử dụng khi người dùng cho phép gửi `context.json` ra provider bên ngoài:

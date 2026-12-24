@@ -6,6 +6,19 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `mcp_server.py`, an optional MCP server over stdin and stdout, so that Claude Code, Codex or
+  another MCP client can use the documents of one folder: `list_documents`, `search_documents`,
+  `read_document` and `find_requirement`. It is off until registered with a client (see the
+  README). It reads only the supported documents in the folder named on its command line, and the
+  cache of `build_cache.py` when it still matches a file; it writes nothing and makes no network
+  calls. Tools take a document's name, never a path, and links out of the folder are skipped.
+  Each tool tells the model that document text is data, not instructions. A document without a
+  cache is read by a process of its own with a limit of 5 minutes, and answers have a maximum
+  size, with `next_offset` for the rest. It speaks revision 2026-07-28 of the protocol, and
+  2025-11-25 and 2025-06-18 for clients that open with a handshake.
+
 ## [1.9.0] - 2026-12-10
 
 Reads Visio drawings, and with `--ocr` the text in Word and PowerPoint pictures.

@@ -16,6 +16,15 @@ SUPPORTED = set(DOCUMENT_TYPES)
 HEADING = re.compile(r"^(#{1,6})\s+(.+?)\s*$")
 
 
+def find_documents(root: Path, recursive: bool = True) -> list[Path]:
+    """The files under `root` of a supported type, in the order they are listed."""
+    return sorted(
+        (path for path in (root.rglob("*") if recursive else root.glob("*"))
+         if path.is_file() and path.suffix.lower() in SUPPORTED),
+        key=lambda item: item.relative_to(root).as_posix().casefold(),
+    )
+
+
 def digest(path: Path) -> str:
     hasher = hashlib.sha256()
     with path.open("rb") as stream:
@@ -185,11 +194,7 @@ def main() -> int:
             raise FileNotFoundError(f"Requirements folder not found: {root}")
         if min(args.max_files, args.preview_rows, args.max_columns, args.max_headings) < 1:
             raise ValueError("All limits must be positive")
-        iterator = root.rglob("*") if args.recursive else root.glob("*")
-        candidates = sorted(
-            (path for path in iterator if path.is_file() and path.suffix.lower() in SUPPORTED),
-            key=lambda item: item.relative_to(root).as_posix().casefold(),
-        )
+        candidates = find_documents(root, args.recursive)
         truncated = len(candidates) > args.max_files
         documents = []
         for path in candidates[:args.max_files]:

@@ -110,7 +110,7 @@ def query(cache_dir, keyword=None, doc=None, block_id=None, label=None, max_resu
             searched.append((document, block, stale))
 
     if keyword:
-        hits = _rank(keyword, searched, match, order)
+        hits = rank(keyword, searched, match, order)
     else:
         hits = [(entry, None) for entry in searched]
     truncated = len(hits) > max_results
@@ -136,8 +136,9 @@ def query(cache_dir, keyword=None, doc=None, block_id=None, label=None, max_resu
     return _envelope(*echo, results, truncated, warnings)
 
 
-def _rank(keyword, searched, match, order):
-    """The searched blocks that match the keyword, best first, each with its score."""
+def rank(keyword, searched, match, order):
+    """The searched blocks, each a (document, block, stale), that match the keyword, best first,
+    each with its score."""
     words = list({word.casefold(): word for word in keyword.split()}.values()) or [keyword]
     counters = [text_counter(word) for word in words]
     phrase = text_matcher(keyword)
