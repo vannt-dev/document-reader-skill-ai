@@ -600,6 +600,11 @@ def test_real_libreoffice_files(tmp_path, temp_root):
     odt = _soffice_convert(source, "odt", outdir)
     assert "REQ-7 Users reset a password." in [item["text"] for item in doc_text.docx_items(odt)]
 
+    text = "REQ-9 Người dùng đăng nhập 😀 {a} \\ ≤ 5"
+    rtf = _soffice_convert(_complete_docx(tmp_path / "viet.docx", text), "rtf", outdir)
+    assert rtf.read_bytes().startswith(b"{\\rtf")
+    assert [item["text"] for item in doc_text.docx_items(rtf)] == [text]
+
     from openpyxl import Workbook
 
     workbook = Workbook()

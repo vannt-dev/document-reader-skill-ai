@@ -13,7 +13,7 @@ memory. A message comes out as lines:
     Date: ...
     Subject: ...
 
-    <the body: text/plain when there is one, else the HTML body as text>
+    <the body: text/plain when there is one, else the HTML body as text, else (.msg) the RTF one>
 
     Attachments:
     - spec.docx (application/vnd...document, 12345 bytes)
@@ -21,7 +21,6 @@ memory. A message comes out as lines:
 
 from __future__ import annotations
 
-import codecs
 import io
 import mimetypes
 import re
@@ -34,7 +33,7 @@ from email.policy import Compat32, compat32
 from email.utils import format_datetime
 from pathlib import Path
 
-from common import decode_text
+from common import codepage_name, decode_text
 
 # A mail file larger than this is refused rather than read into memory.
 MAX_MAIL_BYTES = 64 * 1024 * 1024
@@ -57,7 +56,7 @@ DOCUMENT_MIME_TYPES = {
     ".pdf": "application/pdf", ".csv": "text/csv", ".tsv": "text/tab-separated-values",
     ".txt": "text/plain", ".md": "text/markdown", ".markdown": "text/markdown",
     ".html": "text/html", ".htm": "text/html", ".eml": "message/rfc822", ".msg": "application/vnd.ms-outlook",
-    ".odt": "application/vnd.oasis.opendocument.text",
+    ".odt": "application/vnd.oasis.opendocument.text", ".rtf": "application/rtf",
     ".ods": "application/vnd.oasis.opendocument.spreadsheet",
     ".odp": "application/vnd.oasis.opendocument.presentation",
     ".doc": "application/msword", ".xls": "application/vnd.ms-excel", ".ppt": "application/vnd.ms-powerpoint",
@@ -89,10 +88,9 @@ def message_lines(message: dict) -> list[str]:
     ]
     lines.append("")
     body = message["body"].splitlines()
-    if body:
-        lines += body
-    else:
+    if message.get("note") or not body:
         lines.append(f"[{message.get('note') or 'no text body'}]")
+    lines += body
     if message["attachments"]:
         lines += ["", "Attachments:"]
         lines += [f"- {attachment_label(item)}" for item in message["attachments"]]
@@ -496,8 +494,8 @@ class _MsgReader:
                 encoding = codepage
             if html_text and html_text.strip():
                 result.update(body=html_to_text(html_text), body_type="text/html", charset=encoding)
-            elif self._binary(prefix, 0x1009) is not None:
-                result["note"] = "the body is only in RTF, which is not read"
+            elif (packed := self._binary(prefix, 0x1009)) is not None:
+                result.update(_rtf_body(packed))
             else:
                 result["note"] = "the message has no text body"
         result["attachments"] = [
@@ -536,6 +534,26 @@ class _MsgReader:
         }
 
 
+def _rtf_body(packed: bytes) -> dict:
+    """The body of a message that has it only as compressed RTF, or a note saying why not: a
+    body that cannot be read must not hide the headers and the attachments."""
+    from doc_text import docx_render
+    from rtf_text import rtf_document, unpack_rtf
+
+    try:
+        data, problem = unpack_rtf(packed)
+        document = rtf_document(data)
+    except ValueError as exc:
+        return {"note": f"the body is only in RTF, which could not be read: {exc}"}
+    body = docx_render(document["items"])
+    if not body:
+        return {"note": "the body is only in RTF, which holds no text" + (f" ({problem})" if problem else "")}
+    result = {"body": body, "body_type": "text/html" if document["html"] else "text/rtf"}
+    if problem:
+        result["note"] = f"the body is in RTF that is damaged ({problem}): its text may be wrong or incomplete"
+    return result
+
+
 def _long(fixed: dict, prop: int) -> int | None:
     entry = fixed.get(prop)
     if not entry or entry[0] != PT_LONG:
@@ -545,14 +563,7 @@ def _long(fixed: dict, prop: int) -> int | None:
 
 def _codepage(fixed: dict, prop: int) -> str | None:
     number = _long(fixed, prop)
-    if not number:
-        return None
-    name = "utf-8" if number == 65001 else f"cp{number}"
-    try:
-        codecs.lookup(name)
-    except LookupError:
-        return None
-    return name
+    return codepage_name(number) if number else None
 
 
 def _filetime(fixed: dict, prop: int) -> str | None:

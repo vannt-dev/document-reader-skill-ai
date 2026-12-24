@@ -48,7 +48,7 @@ PDF (kể cả bảng, và trang scan qua OCR), Word (`.docx`, kể cả comment
 changes, biểu đồ, SmartArt và chữ trong ảnh qua OCR), PowerPoint (`.pptx`, kể cả biểu đồ,
 SmartArt và chữ trong ảnh qua OCR),
 HTML (`.html`, `.htm`, ví dụ bản export Confluence/wiki), text (`.txt`), e-mail
-(`.eml`, `.msg` của Outlook), OpenDocument (`.odt`, `.ods`, `.odp`, đọc bằng Python thuần)
+(`.eml`, `.msg` của Outlook), RTF (`.rtf`), OpenDocument (`.odt`, `.ods`, `.odp`, đọc bằng Python thuần)
 và Office đời cũ (`.doc`, `.xls`, `.ppt`, cần cài LibreOffice: skill gọi `soffice` chạy ẩn để
 chuyển sang `.docx`, `.xlsx`, `.pptx` trong thư mục tạm rồi xóa ngay sau khi đọc), và Visio
 (`.vsdx`, `.vsdm`, đọc bằng Python thuần; `.vsd` đời cũ qua LibreOffice, chỉ có chữ).
@@ -65,7 +65,13 @@ không thì bản HTML chuyển thành chữ), rồi danh sách file đính kèm
 thước). `read_email.py --attachments` (hoặc `build_cache.py --email-attachments`) đọc
 luôn các file đính kèm thuộc định dạng skill hỗ trợ, ví dụ file Word đặc tả hay một
 e-mail được chuyển tiếp. File `.msg` cần gói nhỏ `olefile` (giấy phép BSD); `.eml` chỉ
-dùng thư viện chuẩn của Python.
+dùng thư viện chuẩn của Python. File `.msg` chỉ có nội dung dạng RTF cũng đọc được; nếu RTF đó
+bọc một mail HTML thì đọc theo bản HTML.
+
+RTF (`.rtf`) đọc bằng Python thuần, dùng `read_docx.py` như Word: heading, đoạn, danh sách kèm
+dấu đầu dòng, bảng thành dòng `cell | cell`, footnote, endnote, header và footer trang. Mã Unicode
+và code page được giải mã, kể cả tiếng Việt; ký hiệu gõ bằng font Symbol (`≤`, `≥`) giữ đúng
+nghĩa. Ảnh, chữ ẩn, comment và phần đã xóa trong track changes bị bỏ.
 
 Word được đọc như khi đã chấp nhận mọi thay đổi track changes; comment (kèm trả lời
 và trạng thái đã resolve) cùng các phần chèn, xóa, di chuyển được trả về riêng, mỗi
@@ -73,7 +79,7 @@ mục có tác giả, ngày và số đoạn.
 `read_docx.py --comments --unresolved` chỉ liệt kê các thread comment chưa resolve.
 Footnote và endnote hiện là `[footnote 1]` ở chỗ văn bản dẫn tới và được liệt kê sau các đoạn
 (`Footnote 1: ...`); header và footer trang nằm trong `headers` và `footers` của outline và của
-lần đọc bắt đầu từ đoạn đầu, trong cache là một block riêng (`.docx` và `.odt`).
+lần đọc bắt đầu từ đoạn đầu, trong cache là một block riêng (`.docx`, `.odt` và `.rtf`).
 
 Biểu đồ được đọc từ dữ liệu file lưu kèm (tiêu đề, series, category và giá trị, thành
 bảng các dòng `cell | cell`), SmartArt được đọc thành chữ, mỗi node một dòng: nằm trong

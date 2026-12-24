@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read a Word (.docx) outline, heading section, or bounded paragraph range.
+"""Read a Word (.docx), .odt, .rtf or old .doc outline, heading section, or bounded paragraph range.
 
 Pictures show their alt text where they sit; with --ocr, also the text Tesseract reads in them.
 """

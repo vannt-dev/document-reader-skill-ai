@@ -297,8 +297,9 @@ def test_msg_html_only_body_and_rtf_only_body(tmp_path):
     tree = msg_tree({0x0037: "RTF"}, binaries={0x1009: b"\x00" * 16})
     message = mail_text.read_message(write_cfb(tmp_path / "rtf.msg", tree))
     assert message["body"] == ""
-    assert message["note"] == "the body is only in RTF, which is not read"
-    assert "[the body is only in RTF, which is not read]" in mail_text.message_lines(message)
+    # Not compressed RTF at all; test_rtf.py reads bodies that are.
+    assert message["note"].startswith("the body is only in RTF, which could not be read: ")
+    assert f"[{message['note']}]" in mail_text.message_lines(message)
 
 
 def test_malformed_msg_files_give_clear_errors(tmp_path):

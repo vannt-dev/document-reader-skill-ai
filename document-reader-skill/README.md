@@ -243,7 +243,7 @@ python scripts/read_pptx.py requirements/kickoff.pptx --slides 3-5 --ocr --ocr-l
 - Máy chưa có Tesseract: `read_docx.py --ocr` và `read_pptx.py --ocr` báo một lần kèm
   cách cài, phần còn lại vẫn đọc bình thường, kết quả có `ocr_available: false`;
   `build_cache.py --ocr` thì dừng trước khi đọc, như với PDF.
-- `build_cache.py --ocr` cũng đọc chữ trong các ảnh này. Ảnh trong `.odt`, `.odp` chưa được đọc.
+- `build_cache.py --ocr` cũng đọc chữ trong các ảnh này. Ảnh trong `.odt`, `.odp`, `.rtf` chưa được đọc.
 
 Biến môi trường (đều không bắt buộc): `DOCUMENT_READER_TESSERACT` (đường dẫn tới
 chương trình `tesseract`), `DOCUMENT_READER_TESSDATA` (thư mục dữ liệu ngôn ngữ; mặc
@@ -258,8 +258,8 @@ mặc định, ví dụ `vie+eng`).
 - `pdfplumber` (tùy chọn) để trích bảng trong PDF bằng `read_pdf.py --tables`
 - `olefile` (tùy chọn, giấy phép BSD) để đọc e-mail Outlook `.msg`; thiếu gói này thì
   `.msg` báo lỗi kèm lệnh cài, các định dạng khác vẫn đọc bình thường
-- LibreOffice (tùy chọn) để đọc `.doc`, `.xls`, `.ppt`, `.vsd` đời cũ; `.odt`, `.ods`, `.odp`,
-  `.vsdx` không cần
+- LibreOffice (tùy chọn) để đọc `.doc`, `.xls`, `.ppt`, `.vsd` đời cũ; `.rtf`, `.odt`, `.ods`,
+  `.odp`, `.vsdx` không cần
 - Tesseract (tùy chọn) để đọc trang PDF scan và ảnh bằng OCR: `read_pdf.py --ocr`,
   `build_cache.py --ocr`, `read_image.py`. Cài bằng `setup-ocr.ps1` (Windows) hoặc
   `setup-ocr.sh` (Linux/macOS) ở thư mục gốc của repo; xem mục "OCR" bên dưới.
@@ -301,9 +301,25 @@ chuyển thành chữ; quoted-printable, base64 và charset được giải mã)
 tên, loại và kích thước từng file đính kèm. `read_email.py --attachments` đọc luôn các file đính
 kèm là tài liệu skill hỗ trợ (tối đa 20 file, mỗi file tối đa 20 MB; e-mail lồng trong e-mail chỉ
 được đọc một cấp); `build_cache.py --email-attachments` đưa chúng vào cache thành block
-`attachment-N/...` có `ref.attachment`. `.msg` chỉ có nội dung RTF thì báo rõ là không đọc được.
+`attachment-N/...` có `ref.attachment`. `.msg` chỉ có nội dung RTF (nén theo
+[MS-OXRTFCP]) cũng đọc được; RTF bọc mail HTML thì đọc theo HTML, mỗi chữ một lần. RTF hỏng (sai
+checksum, bị cắt) vẫn cho phần đọc được, kèm `note` và một dòng cảnh báo ngay trước nội dung.
 
-Markdown, `.docx`, `.pptx`, `.csv`/`.tsv`, `.html`/`.htm`, `.txt`, `.eml` và OpenDocument
+RTF (`.rtf`) được đọc bằng `read_docx.py`, loại `docx` trong index và cache, trích dẫn theo heading
+và đoạn như Word:
+
+- Heading theo style (`heading 1`) hoặc outline level; số tự động của heading (`1.2`) bị bỏ như ở
+  Word, trừ khi có chữ (`REQ-1`, `Điều 5.`). Danh sách giữ dấu đầu dòng (`- `, `1. `), thụt theo cấp.
+- Bảng thành dòng `cell | cell`; bảng lồng nằm trong ô chứa nó. Text box đọc một lần, sau đoạn chứa nó.
+- Footnote, endnote, header và footer trang như Word. Trường (link, mục lục) cho kết quả hiển thị.
+- `\uN`, `\'hh` theo code page của font hay của tài liệu (tiếng Việt 1258, Nhật, Nga...); font Symbol
+  và Wingdings đổi sang ký hiệu Unicode, ký hiệu không biết là `U+FFFD`. Chữ gõ bằng font TCVN3 hoặc VNI
+  không được chuyển mã.
+- Không đọc: ảnh, chữ ẩn, comment, phần đã xóa trong track changes, file nhúng.
+- Giới hạn: file 256 MB, 64 MB chữ, 10 triệu control word, 1 triệu đoạn, group lồng 1.000 tầng; quá thì
+  báo lỗi thay vì đọc.
+
+Markdown, `.docx`, `.pptx`, `.csv`/`.tsv`, `.html`/`.htm`, `.txt`, `.rtf`, `.eml` và OpenDocument
 (`.odt`, `.ods`, `.odp`) chỉ dùng thư viện chuẩn. `.odt` được đọc như Word (heading, đoạn, danh
 sách, bảng; bỏ comment, phần đã xóa và footnote), `.ods` như Excel (giá trị lưu trong file, công
 thức cho kết quả lần tính cuối; không đọc biểu đồ), `.odp` như PowerPoint (tiêu đề, chữ, bảng và
