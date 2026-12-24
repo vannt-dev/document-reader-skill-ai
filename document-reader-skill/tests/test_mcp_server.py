@@ -253,7 +253,7 @@ def test_reading_without_a_cache_writes_nothing(tmp_path, folder):
     with Client(folder, cwd=tmp_path) as client:
         listed = client.call("list_documents")
         assert listed["documents"] == [
-            {"document": "api/rules.csv", "type": "csv", "size_bytes": 47},
+            {"document": "api/rules.csv", "type": "csv", "size_bytes": (folder / "api" / "rules.csv").stat().st_size},
             {"document": "login.md", "type": "markdown", "size_bytes": (folder / "login.md").stat().st_size},
         ]
         whole = client.call("read_document", document="login.md")
