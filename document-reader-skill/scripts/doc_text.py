@@ -224,6 +224,23 @@ class _Ranges:
         self.anchors[comment_id] = anchor
 
 
+def _sign(node) -> str:
+    """The character of a sign inserted from a font (`w:sym`), U+FFFD for one that is not known:
+    a "≤" that goes missing changes what a rule says."""
+    from rtf_text import sign_table
+
+    font = node.get(f"{W}font") or ""
+    try:
+        code = int(node.get(f"{W}char") or "", 16)
+    except ValueError:
+        return "\ufffd"
+    if 0xF000 <= code <= 0xF0FF:  # a code of the font itself, not a character
+        return sign_table(font).get(code - 0xF000, "\ufffd")
+    if code <= 0xFF and sign_table(font):
+        return sign_table(font).get(code, "\ufffd")
+    return chr(code) if 0x20 <= code <= 0xFFFF and not 0xD800 <= code <= 0xDFFF else "\ufffd"
+
+
 def _read_paragraph(paragraph, ranges: _Ranges) -> dict:
     """A paragraph's text with every tracked change accepted, and what it holds besides.
 
@@ -266,6 +283,10 @@ def _read_paragraph(paragraph, ranges: _Ranges) -> dict:
             elif tag == f"{W}delText":
                 if revision is not None and revision["type"] in REMOVED_REVISIONS:
                     add(child.text or "", revision)
+            elif tag == f"{W}sym":
+                add(_sign(child), revision)
+            elif tag == f"{W}noBreakHyphen":
+                add("-", revision)
             elif tag == f"{W}tab":
                 add("\t", revision)
             elif tag in (f"{W}br", f"{W}cr"):

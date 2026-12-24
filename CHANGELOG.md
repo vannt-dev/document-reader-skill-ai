@@ -31,6 +31,13 @@ All notable changes to this project are documented here. The format follows
   read with a warning in `note` and before the text; when it cannot be read at all, the headers and
   attachments still are. A cache built before needs `build_cache.py --force` to gain these bodies.
 
+### Fixed
+
+- Word `.docx`: a sign inserted from a font (Insert > Symbol) was dropped, so "Limit ≤ 5" was read
+  as "Limit  5", and so was a non-breaking hyphen, so "REQ-12" could be read as "REQ12". Signs of
+  the Symbol and Wingdings fonts become the Unicode ones; one with no known character shows as
+  `�`. A cache built before needs `build_cache.py --force` to gain them.
+
 ## [1.9.0] - 2026-12-10
 
 Reads Visio drawings, and with `--ocr` the text in Word and PowerPoint pictures.

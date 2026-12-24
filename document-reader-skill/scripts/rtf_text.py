@@ -208,7 +208,7 @@ class _Fonts(_Sink):
         font = self.fonts.get(number)
         if font is None:
             return None
-        return _sign_table(font["name"]) if font["symbol"] else font["codec"]
+        return sign_table(font["name"]) if font["symbol"] else font["codec"]
 
 
 class _Styles(_Sink):
@@ -834,7 +834,8 @@ WORDS = {
 ENDS_TEXT = {b"par", b"sect", b"cell", b"nestcell", b"row", b"v", b"deleted", b"htmlrtf"}
 
 
-def _sign_table(font: str) -> dict:
+def sign_table(font: str) -> dict:
+    """The characters of a font whose letters are signs, by code; empty for any other font."""
     name = font.strip().rstrip(";").strip().lower()
     return SYMBOL_FONT if name == "symbol" else WINGDINGS_FONT if name == "wingdings" else {}
 
@@ -851,7 +852,7 @@ def _symbol_field(instruction: str) -> str:
         return ""
     font = FIELD_FONT.search(switches)
     if font and font.group(1).strip().lower().startswith(("symbol", "wingdings", "webdings")):
-        return _sign_table(font.group(1)).get(code, "\ufffd")
+        return sign_table(font.group(1)).get(code, "\ufffd")
     return bytes([code]).decode("cp1252", errors="replace")
 
 
