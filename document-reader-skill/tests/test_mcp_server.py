@@ -238,7 +238,7 @@ def test_a_cancelled_call_reads_no_more_documents(folder):
     patch = (
         "def command(path):\n"
         "    print('started', file=sys.stderr, flush=True)\n"
-        "    return [sys.executable, '-c', 'import time; time.sleep(1)']\n\"
+        "    return [sys.executable, '-c', 'import time; time.sleep(1)']\n"
         "mcp_server.reader_command = command"
     )
     with Client(folder, patch=patch) as client:
