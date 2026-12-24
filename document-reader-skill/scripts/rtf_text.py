@@ -570,7 +570,8 @@ class _Reader:
             self._character(CHARACTERS[word])
             return
         self.to_skip = 0
-        self._settle()
+        if word in ENDS_TEXT or word in DESTINATIONS:
+            self._settle()
         if word == b"bin":
             self._skip_bytes(number or 0)
             return
@@ -821,6 +822,9 @@ WORDS = {
     b"mac": lambda reader, number: reader._set_codepage(10000), b"pc": lambda reader, number: reader._set_codepage(437),
     b"pca": lambda reader, number: reader._set_codepage(850),
 }
+# Words after which the second half of a surrogate pair cannot follow. Others may stand between the
+# halves: LibreOffice writes \uc there.
+ENDS_TEXT = {b"par", b"sect", b"cell", b"nestcell", b"row", b"v", b"deleted", b"htmlrtf"}
 
 
 def _sign_table(font: str) -> dict:

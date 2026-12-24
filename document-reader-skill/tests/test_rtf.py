@@ -105,6 +105,17 @@ def test_surrogate_pairs_join_and_a_lone_one_is_replaced():
     assert lines(body) == ["A\U0001f600 B\ufffd C\ufffdD\u2013"]
 
 
+def test_control_words_between_the_halves_of_a_character():
+    # LibreOffice converts each half alone, and says so whenever its length changes.
+    assert lines(rb"a \uc0 \u-10179\uc1 \u-8704\'3f b") == ["a 😀 b"]
+    assert lines(rb"a \u-10179 ?\loch\f0\b \u-8704 ? b") == ["a 😀 b"]
+    assert lines(rb"a {\u-10179 ?}{\u-8704 ? b}") == ["a 😀 b"]
+    # What ends the text ends the wait for the second half.
+    assert lines(rb"a \u-10179 ?\par\u-8704 ? b") == ["a \ufffd", "\ufffd b"]
+    assert lines(rb"a \u-10179 ?\v hidden\v0  b") == ["a \ufffd b"]
+    assert lines(rb"a \u-10179 ?{\footnote x} b")[0].startswith("a \ufffd")
+
+
 def test_mac_style_line_ends_and_a_flat_font_table():
     header = rb"{\rtf1\ansi\ansicpg1252\cocoartf2639{\fonttbl\f0\fswiss\fcharset0 Helvetica;\f1\fnil\fcharset163 Arial;}"
     assert lines(b"\\f0 First\\\nSecond \\f1 \\'f0\\\r\nThird", header) == ["First", "Second đ", "Third"]
