@@ -480,3 +480,18 @@ def test_a_megabyte_of_anything_reads_in_time(piece):
     rtf_text.rtf_document(data)
     # About a second at most on a slow machine; the point is that none of them is quadratic.
     assert time.monotonic() - started < 20
+
+
+@pytest.mark.parametrize("data", [
+    # Every header another text, and a font table in every one of a thousand open groups.
+    rb"{\rtf1 " + b"".join(b"{\\header h%d\\par}" % number for number in range(150_000)) + b"}",
+    rb"{\rtf1 " + b"{" * 990 + rb"{\fonttbl}" * 300_000 + b"}" * 991,
+])
+def test_many_headers_or_font_tables_read_in_time(data):
+    started = time.monotonic()
+    rtf_text.rtf_document(data)
+    assert time.monotonic() - started < 20
+
+
+def test_a_second_font_table_counts():
+    assert lines(rb"{\fonttbl{\f7\fcharset163 Arial;}}\f7 \'f0") == ["đ"]

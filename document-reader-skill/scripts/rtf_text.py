@@ -34,6 +34,7 @@ MAX_ITEMS = 1_000_000
 # A row longer than this is cut into several: Word stops at 63 cells.
 MAX_ROW_CELLS = 1000
 MAX_FONTS = 10_000
+MAX_FONT_TABLES = 1000
 MAX_NAME = 1000
 
 TOKEN = re.compile(
@@ -136,7 +137,8 @@ def rtf_document(data: bytes) -> dict:
         return {"items": html_text_document(reader.html.text())["items"], "headers": [], "footers": [], "html": True}
     for index, item in enumerate(reader.body.items, 1):
         item["index"] = index
-    return {"items": reader.body.items, **reader.page_parts, "html": False}
+    page_parts = {name: list(texts) for name, texts in reader.page_parts.items()}
+    return {"items": reader.body.items, **page_parts, "html": False}
 
 
 # --- where text goes -----------------------------------------------------------------
@@ -371,13 +373,13 @@ class _Reader:
         self.body = _Flow(self)
         self.html: _Html | None = None
         self.fonts, self.styles = _Fonts(), _Styles()
-        self.page_parts: dict[str, list[str]] = {"headers": [], "footers": []}
+        self.page_parts: dict[str, dict[str, None]] = {"headers": {}, "footers": {}}  # each text once, in order
         self.notes: list[dict] = []
         self.note_numbers = {"footnote": 0, "endnote": 0}
         self.state = _State(self.body)
         self.stack: list[_State] = []
         self.position = 0
-        self.tokens = self.item_count = self.text_bytes = 0
+        self.tokens = self.item_count = self.text_bytes = self.font_tables = 0
         self.codepage = "cp1252"
         self.default_font: int | None = None
         self.pending = bytearray()  # bytes not decoded yet: a character may take several
@@ -611,8 +613,8 @@ class _Reader:
 
         def close(flow: _Flow, _parent: _Flow) -> None:
             text = flow.text()
-            if text and text not in found:
-                found.append(text)
+            if text:
+                found[text] = None
 
         return self._flow(close)
 
@@ -681,9 +683,14 @@ class _Reader:
         return True
 
     def _font_table(self, _word: bytes) -> bool:
+        self.font_tables += 1
+        if self.font_tables > MAX_FONT_TABLES:
+            return False
+
         def close(_state: _State) -> None:
+            codec = self._font_codec(self.default_font)
             for state in (*self.stack, self.state):
-                state.codec = self._font_codec(self.default_font)
+                state.codec = codec
 
         self.state.sink, self.state.on_close = self.fonts, close
         self.state.codec = None
